@@ -111,6 +111,9 @@ async function info() {
         price: stance.price === null ? null : formatHbar(stance.price),
         what: "Health report on a thin SaucerSwap V2 pool (Hedera testnet) for the project behind it: depth by price move, 24-hour trading, liquidity provider yield, and a commentary",
         defaultPool: DEFAULT_POOL,
+        // How a lost response is handled, for buyers that retry.
+        retries:
+          "Retry-safe: the same paying account requesting the same URL within 10 minutes, or the same payment sent again within an hour, gets the first report back and is not charged again.",
       },
     },
   };
