@@ -32,6 +32,8 @@ test("volume counts both directions; the fee is charged on the token paid in", (
   assert.equal(s.swaps, 2);
   assert.equal(s.volume0, "220");
   assert.equal(s.volume1, "890");
+  assert.equal(s.paidIn0, "100");
+  assert.equal(s.paidIn1, "500");
   assert.equal(s.fees0, "0.3");
   assert.equal(s.fees1, "1.5");
   assert.equal(s.priceOpen, 0.04);

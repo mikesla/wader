@@ -7,3 +7,5 @@ cache/
 !.env.example
 .local/
 *.log
+public/checkout.js
+public/checkout.js.map

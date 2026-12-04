@@ -17,6 +17,8 @@ export type Entry = {
   // Hedera transaction id of the payment itself.
   tx: string;
   at: string;
+  // Optional detail, e.g. how an amount was worked out.
+  note?: string;
 };
 
 export type StoredEntry = Entry & { seq: number; consensusAt: string };
@@ -49,6 +51,7 @@ export function decodeEntry(text: string): Entry {
   for (const field of ["what", "tinybar", "party", "tx", "at"] as const) {
     if (typeof data[field] !== "string") throw new Error(`Ledger entry lacks ${field}`);
   }
+  if (data.note !== undefined && typeof data.note !== "string") throw new Error("Ledger note is not text");
   if (!/^\d+$/.test(data.tinybar!)) throw new Error("Ledger amount is not a whole number of tinybars");
   return data as Entry;
 }

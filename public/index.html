@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wader-agent</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --line: #e3e6eb; --text: #1b1f27; --muted: #667085;
+    --link: #2b5fd9; --in: #0f7b4f; --out: #b42318; --chip: #eef1f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1216; --card: #171b21; --line: #272d36; --text: #e6e9ee; --muted: #8b95a5;
+      --link: #7aa5ff; --in: #4fd1a1; --out: #ff8a7a; --chip: #212730;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 48px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  .ids { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 20px; }
+  .ids div { padding: 14px 16px; }
+  .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 12px; }
+  .tile { padding: 14px 16px; }
+  .tile .value { font-size: 22px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .tile .note { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .in { color: var(--in); } .out { color: var(--out); } .muted { color: var(--muted); }
+  .tag { margin-left: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; font-size: 11px; color: var(--muted); }
+  h2 { font-size: 16px; margin: 28px 0 10px; }
+  .buy { padding: 14px 16px; }
+  .buy .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .buy pre { background: var(--chip); border-radius: 6px; padding: 10px 12px; margin: 8px 0 0; overflow-x: auto; font-size: 12px; line-height: 1.45; }
+  .buy code { display: block; background: var(--chip); border-radius: 6px; padding: 10px 12px; margin-top: 8px; overflow-x: auto; white-space: nowrap; }
+  .table { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 10px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; }
+  tr:last-child td { border-bottom: 0; }
+  td.amount, th.amount { text-align: right; }
+  .sub { color: var(--muted); font-size: 12px; white-space: normal; max-width: 320px; }
+  .chip { background: var(--chip); border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+  .empty, .error { padding: 24px 16px; color: var(--muted); }
+  footer { margin-top: 20px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>wader-agent</h1>
+    <p>An agent on Hedera testnet that sells health reports on thin liquidity pools to the small projects behind them, pays its own costs and keeps its books in public.</p>
+  </header>
+
+  <section class="card ids">
+    <div><div class="label">Agent account</div><a class="mono" id="account" target="_blank" rel="noopener">…</a></div>
+    <div><div class="label">Ledger topic (HCS)</div><a class="mono" id="topic" target="_blank" rel="noopener">…</a></div>
+    <div><div class="label">Network</div><span class="mono" id="network">…</span></div>
+  </section>
+
+  <section class="tiles">
+    <div class="card tile"><div class="label">Revenue from others</div><div class="value in" id="income">…</div><div class="note">paid by accounts that are not the owner's</div></div>
+    <div class="card tile"><div class="label">Own test purchases</div><div class="value muted" id="incomeOwn">…</div><div class="note">paid by the owner's accounts; not revenue</div></div>
+    <div class="card tile"><div class="label">Expenses</div><div class="value out" id="expense">…</div><div class="note">from the ledger</div></div>
+    <div class="card tile"><div class="label">Network fees</div><div class="value out" id="fees">…</div><div class="note">paid by the account, from the chain</div></div>
+    <div class="card tile"><div class="label">Balance</div><div class="value" id="balance">…</div><div class="note" id="funding">…</div></div>
+  </section>
+
+  <h2>Buy a report</h2>
+  <section class="card buy">
+    <div><span id="what">…</span> Price: <strong id="price">…</strong>, paid over <a href="https://www.x402.org" target="_blank" rel="noopener">x402</a>.</div>
+    <code class="mono" id="endpoint">…</code>
+    <div class="note" id="pricing"></div>
+  </section>
+
+  <h2>Buy from your own code</h2>
+  <section class="card buy">
+    <div>You need a Hedera testnet account with a little HBAR (free from the <a href="https://portal.hedera.com" target="_blank" rel="noopener">Hedera portal</a>). Your key signs the payment on your machine and is never sent to us.</div>
+    <code class="mono">npm i @x402/fetch @x402/hedera</code>
+    <code class="mono">HEDERA_ACCOUNT_ID=0.0.xxxxx HEDERA_PRIVATE_KEY=302e… node buy.mjs</code>
+    <div class="note"><a href="/buy.mjs" download>Download buy.mjs</a> · prints the commentary and the depth table · add a pool address as an argument for another SaucerSwap V2 pool</div>
+    <pre class="mono" id="snippet">…</pre>
+    <div class="note" style="margin-top:12px"><strong>Example agent:</strong> <a href="/liquidity-assistant.ts">liquidity-assistant.ts</a> — a liquidity assistant for a small project. Claude decides when it needs a report and buys one from this agent within a budget capped in code, then answers the team's question from it.</div>
+  </section>
+
+  <h2>Ledger</h2>
+  <section class="card table">
+    <table>
+      <thead><tr><th>#</th><th>Time (UTC)</th><th>Type</th><th>For</th><th>Counterparty</th><th>Transaction</th><th class="amount">Amount</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden>No entries yet.</div>
+    <div class="error" id="error" hidden></div>
+  </section>
+
+  <footer>Entries tagged “own test” or “owner” involve the owner's own accounts and are not counted as revenue. Ledger entries are messages in the HCS topic above; balance and fees are read from the Hedera mirror node. <span id="readAt"></span></footer>
+</main>
+<script>
+  const SCAN = "https://hashscan.io/testnet";
+  const $ = id => document.getElementById(id);
+  const hbar = tinybar => {
+    const n = BigInt(tinybar), neg = n < 0n, abs = neg ? -n : n;
+    const frac = (abs % 100000000n).toString().padStart(8, "0").replace(/0+$/, "");
+    return (neg ? "-" : "") + (abs / 100000000n).toString() + (frac ? "." + frac : "") + " ℏ";
+  };
+  const link = (text, href, mono = true) => {
+    const a = document.createElement("a");
+    a.textContent = text; a.href = href; a.target = "_blank"; a.rel = "noopener";
+    if (mono) a.className = "mono";
+    return a;
+  };
+  const cell = (row, content, className) => {
+    const td = row.insertCell();
+    if (className) td.className = className;
+    if (content instanceof Node) td.append(content); else td.textContent = content;
+    return td;
+  };
+  const shortTx = tx => tx.length > 30 ? tx.slice(0, 16) + "…" + tx.slice(-8) : tx;
+
+  async function load() {
+    try {
+      const response = await fetch("/api/book");
+      if (!response.ok) throw new Error("The ledger could not be read right now.");
+      const { info, book } = await response.json();
+      $("account").textContent = book.agent; $("account").href = `${SCAN}/account/${book.agent}`;
+      $("topic").textContent = book.topic; $("topic").href = `${SCAN}/topic/${book.topic}`;
+      $("network").textContent = info.network;
+      $("income").textContent = "+" + hbar(book.incomeExternal);
+      $("incomeOwn").textContent = "+" + hbar(book.incomeOwn);
+      $("expense").textContent = "-" + hbar(book.expense);
+      $("fees").textContent = "-" + hbar(book.networkFees);
+      $("balance").textContent = hbar(book.balance);
+      $("funding").textContent = `includes ${hbar(book.funding)} put in by the owner`;
+      const [route, offer] = Object.entries(info.paid)[0];
+      $("what").textContent = offer.what + ".";
+      $("price").textContent = offer.price ?? "not selling";
+      const p = info.pricing;
+      const state = { normal: "Selling at the base price.", lean: "Balance is low: the price is raised.", paused: "Balance is below the floor: sales are paused." }[p.mode];
+      $("pricing").textContent = `${state} Base price ${p.basePrice} while the balance is at least ${p.comfort}; up to ${p.maxMultiplier}x as it falls to ${p.floor}; no sales below that.`;
+      $("endpoint").textContent = route.replace("GET ", "GET " + location.origin);
+      const rows = $("rows"); rows.replaceChildren();
+      for (const e of book.entries) {
+        const row = rows.insertRow();
+        cell(row, String(e.seq));
+        cell(row, e.at.replace("T", " ").slice(0, 19));
+        const chip = document.createElement("span"); chip.className = "chip"; chip.textContent = e.kind;
+        cell(row, chip);
+        const what = cell(row, e.what);
+        if (e.note) { const note = document.createElement("div"); note.className = "sub"; note.textContent = e.note; what.append(note); }
+        const party = cell(row, /^0\.0\.\d+$/.test(e.party) ? link(e.party, `${SCAN}/account/${e.party}`) : e.party);
+        if (e.own) { const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = e.kind === "income" ? "own test" : "owner"; party.append(tag); }
+        cell(row, link(shortTx(e.tx), `${SCAN}/transaction/${encodeURIComponent(e.tx)}`));
+        cell(row, (e.kind === "income" ? "+" : "-") + hbar(e.tinybar), "amount " + (e.kind !== "income" ? "out" : e.own ? "muted" : "in"));
+      }
+      $("empty").hidden = book.entries.length > 0;
+      $("error").hidden = true;
+      $("readAt").textContent = "Read at " + book.readAt.replace("T", " ").slice(0, 19) + " UTC.";
+    } catch (error) {
+      $("error").textContent = error.message; $("error").hidden = false;
+    }
+  }
+  fetch("/buy.mjs").then(r => r.text()).then(t => { $("snippet").textContent = t; }).catch(() => {});
+  load();
+  setInterval(load, 30000);
+</script>
+</body>
+</html>

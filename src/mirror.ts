@@ -6,7 +6,7 @@ import { decodeFunctionResult, encodeFunctionData, type Abi, type Hex } from "vi
 
 export const MIRROR_URL = "https://testnet.mirrornode.hedera.com";
 
-async function getJson<T>(path: string): Promise<T> {
+export async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(MIRROR_URL + path);
   if (!response.ok) throw new Error(`Mirror node answered ${response.status} for ${path}`);
   return (await response.json()) as T;
@@ -51,4 +51,24 @@ export async function contractLogs(
 export async function contractId(address: string): Promise<string> {
   const body = await getJson<{ contract_id: string }>(`/api/v1/contracts/${address}`);
   return body.contract_id;
+}
+
+export async function accountBalance(accountId: string): Promise<bigint> {
+  const body = await getJson<{ balance: { balance: number } }>(`/api/v1/accounts/${accountId}`);
+  return BigInt(body.balance.balance);
+}
+
+// Network fees of every transaction this account paid for, in tinybars.
+export async function feesPaidBy(accountId: string): Promise<bigint> {
+  let total = 0n;
+  let path: string | null = `/api/v1/transactions?account.id=${accountId}&limit=100&order=asc`;
+  while (path) {
+    const page: { transactions: { transaction_id: string; charged_tx_fee: number }[]; links?: { next?: string | null } } =
+      await getJson(path);
+    for (const tx of page.transactions) {
+      if (tx.transaction_id.startsWith(accountId + "-")) total += BigInt(tx.charged_tx_fee);
+    }
+    path = page.links?.next ?? null;
+  }
+  return total;
 }

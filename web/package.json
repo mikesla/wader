@@ -1,0 +1,15 @@
+{
+  "name": "wader-agent-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser checkout for wader-agent: pay for a report from a HashPack wallet",
+  "scripts": {
+    "build": "esbuild src/checkout.ts --bundle --format=esm --target=es2022 --minify --sourcemap --define:global=globalThis --define:process.env.NODE_ENV='\"production\"' --alias:@hiero-ledger/sdk=./node_modules/@hiero-ledger/sdk/lib/browser.js --outfile=../public/checkout.js",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@hashgraph/hedera-wallet-connect": "^2.1.3",
+    "@hiero-ledger/sdk": "^2.79.0"
+  }
+}
