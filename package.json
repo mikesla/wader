@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "An agent on Hedera that sells verifiable pool reports over x402",
+  "description": "An agent on Hedera that looks after a small project's thin pool, checks tokens for scams, and sells pool reports over x402",
   "license": "MIT",
   "engines": {
     "node": ">=24"
@@ -11,6 +11,8 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.ts",
     "supplier": "node --env-file-if-exists=.env src/supplier.ts",
+    "guardian": "node --env-file-if-exists=.env src/guardian.ts",
+    "names": "node --env-file-if-exists=.env src/namecheck.ts",
     "example:assistant": "node --env-file-if-exists=.env examples/liquidity-assistant.ts",
     "buy": "node --env-file-if-exists=.env scripts/buy.ts",
     "ledger": "node --env-file-if-exists=.env scripts/ledger.ts",

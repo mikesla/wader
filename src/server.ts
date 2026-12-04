@@ -196,6 +196,50 @@ app.get("/api/guardian", async (_req, res) => {
   }
 });
 
+// The agent's ENS names (Sepolia), read live through the Universal Resolver the way any app
+// would, so the page shows what's actually on chain. A few records per name, cached 10 minutes.
+const ENS_NAMES: { name: string; role: string; keys: string[] }[] = [
+  { name: "wader.eth", role: "the agent", keys: ["description", "agent-endpoint[x402]"] },
+  { name: "guardian.wade-hbar.wader.eth", role: "the liquidity guardian", keys: ["description"] },
+  { name: "wade-hbar.wader.eth", role: "demo pool on Hedera", keys: ["pool.where"] },
+  { name: "wade-dusd.wader.eth", role: "demo pool on Uniswap v4", keys: ["pool.where", "pool.trades-24h"] },
+  { name: "wade-dusd.pools.wader.eth", role: "a name the agent checked before giving it out", keys: ["pool.full-name", "pool.checked-by"] },
+];
+const UNIVERSAL_RESOLVER = "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe";
+let namesCache: { at: number; body: unknown } | null = null;
+app.get("/api/names", async (_req, res) => {
+  const rpc = process.env.V4_RPC_URL?.trim();
+  if (!rpc) {
+    res.status(404).json({ error: "ENS reads are not set up on this service." });
+    return;
+  }
+  try {
+    if (!namesCache || Date.now() - namesCache.at > 600_000) {
+      const { createPublicClient, http } = await import("viem");
+      const { sepolia } = await import("viem/chains");
+      const chain = createPublicClient({ chain: sepolia, transport: http(rpc) });
+      const names = await Promise.all(
+        ENS_NAMES.map(async n => ({
+          ...n,
+          records: Object.fromEntries(
+            await Promise.all(
+              n.keys.map(async key => [
+                key,
+                await chain.getEnsText({ name: n.name, key, universalResolverAddress: UNIVERSAL_RESOLVER }).catch(() => null),
+              ]),
+            ),
+          ),
+        })),
+      );
+      namesCache = { at: Date.now(), body: { network: "sepolia", names, namer: process.env.NAMER_ADDRESS ?? null, readAt: new Date().toISOString() } };
+    }
+    res.json(namesCache.body);
+  } catch (error) {
+    console.error("names view failed:", error);
+    res.status(503).json({ error: "Could not read ENS right now." });
+  }
+});
+
 // The agent's picture, used by its ENS name and its ERC-8004 entry.
 app.get("/avatar.svg", (_req, res) => {
   res.type("image/svg+xml").sendFile("avatar.svg", { root: new URL("../public", import.meta.url).pathname });

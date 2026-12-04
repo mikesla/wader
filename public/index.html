@@ -131,7 +131,17 @@
   .moves .in { color: var(--kelp); } .moves .out { color: var(--coral); } .moves .net { color: var(--foam); }
   .moves a { color: var(--mist); }
   .more { margin: 8px 0 0 34px; }
-  .rules { margin-top: 36px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; border-top: 1px solid var(--line); }
+  .names { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+  .col-head { font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mist); margin: 0 0 16px; }
+  .namelist > div { padding: 14px 0; border-top: 1px solid var(--line); }
+  .ens { font: 500 17px var(--mono); color: var(--foam); word-break: break-all; }
+  .role { font: 12px var(--mono); color: var(--tide); margin-left: 8px; }
+  .rec { font-size: 14px; color: var(--mist); margin-top: 4px; }
+  .rec .k { font: 12px var(--mono); color: var(--sand); margin-right: 6px; }
+  .tok { display: flex; gap: 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .tok b { font: 500 14px var(--mono); min-width: 64px; }
+  .tok .ok { color: var(--kelp); } .tok .warn { color: var(--sand); } .tok .bad { color: var(--coral); }
+  .rules { margin-top: 36px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; border-top: 1px solid var(--line); }
   .rules div { padding: 16px 16px 0 0; color: var(--mist); font-size: 14px; }
   .rules b { display: block; font: 400 34px/1.1 var(--serif); color: var(--foam); margin-bottom: 4px; }
   .small { color: var(--mist); font-size: 14px; margin-top: 18px; }
@@ -149,7 +159,7 @@
 
   @media (max-width: 900px) {
     .hero h1 { font-size: 58px; }
-    .hero-row, .band-head, .paper, .buy { grid-template-columns: 1fr; }
+    .hero-row, .band-head, .paper, .buy, .names { grid-template-columns: 1fr; }
     .equation { grid-template-columns: 1fr; gap: 8px; }
     .op { padding: 0; font-size: 32px; }
     .term .fig { font-size: 52px; }
@@ -166,7 +176,7 @@
 
   <header class="top">
     <a class="wordmark" href="/">wa<em>d</em>er</a>
-    <nav><a href="#calls">What it did</a><a href="#rules">Its rules</a><a href="#ledger">Money</a><a href="#log">Logbook</a><a href="#buy">Get a report</a></nav>
+    <nav><a href="#calls">What it did</a><a href="#rules">Its rules</a><a href="#names">Its name</a><a href="#ledger">Money</a><a href="#log">Logbook</a><a href="#buy">Get a report</a></nav>
     <div class="right"><span>hedera testnet</span><span id="fresh"><span class="pulse"></span>live</span></div>
   </header>
 
@@ -219,6 +229,26 @@
       <div><b>30 ℏ</b>the most it adds in a day</div>
       <div><b>60%</b>the most of the funds it keeps in the pool</div>
       <div><b>always asks</b>before taking liquidity out</div>
+      <div><b>hands off</b>pools where a token looks like a scam</div>
+    </div>
+  </section>
+
+  <section class="band" id="names">
+    <div class="band-head">
+      <div><div class="kicker">ITS NAME</div><h2>A name that<br>means checked.</h2></div>
+      <p>The agent and its pools have ENS names under wader.eth. Anyone can ask for a nicer name for their own Uniswap pool under pools.wader.eth, but the agent looks at the tokens first. If something smells off it says no, if it's not sure it asks us, and if the pool gets emptied later it takes the name back. So nothing under this name is a scam. Each check, with its reason, is written to Hedera.</p>
+    </div>
+    <div class="names">
+      <div>
+        <h3 class="col-head">Names, read from ENS just now</h3>
+        <div class="namelist" id="nameList"><div class="small">reading ENS…</div></div>
+      </div>
+      <div>
+        <h3 class="col-head">Name requests it checked</h3>
+        <div class="log" id="checkList"><div class="entry">Nothing here yet.</div></div>
+        <h3 class="col-head" style="margin-top:34px">Scam check on the demo pool</h3>
+        <div id="tokenCheck" class="small">…</div>
+      </div>
     </div>
   </section>
 
@@ -444,6 +474,7 @@
     "not-enough-funds": "not enough funds",
     "unknown-position": "not one of its positions",
     "non-positive-size": "nothing to add",
+    "token-risk": "a token looks like a scam",
   };
   let calls = [], callFilter = "all", callsShown = 8, approvalsTopic = null;
   const kindOf = d => d.error ? "failed" : d.tx ? "acted" : d.verdict === "needs-approval" ? "waiting" : d.verdict === "blocked" ? "blocked" : "hold";
@@ -491,12 +522,67 @@
       const pa = el("a", "mono", short(f.pool.address)); pa.href = `${SCAN}/contract/${f.pool.contractId}`; pa.target = "_blank"; pa.rel = "noopener"; pl.append(pa);
       pl.append(` on SaucerSwap · ${f.window.swaps} trades in the last day`);
       $("callsIntro").textContent = `It wakes up when someone trades in the pool (it checks every ${g.pollMin} minutes, for free) and picks one thing: add liquidity, take some out, or leave it alone. Here's what it chose and why, read straight from its log on Hedera (topic ${g.decisionsTopic}).`;
-      calls = g.decisions; approvalsTopic = g.approvalsTopic; renderCalls();
+      calls = g.decisions.filter(d => d.kind !== "name-check"); approvalsTopic = g.approvalsTopic; renderCalls();
+      renderChecks(g.decisions.filter(d => d.kind === "name-check"));
+      renderTokenCheck(f.tokenCheck);
     } catch { drawProfile(null); }
   }
 
+  // ---------------- names
+  const ETHERSCAN = "https://sepolia.etherscan.io";
+  const DECISION = { approve: ["name given", "acted"], reject: ["said no", "blocked"], "ask-owner": ["asked us first", "waiting"], revoke: ["taken back", "blocked"] };
+  function renderChecks(list) {
+    const box = $("checkList"); box.replaceChildren();
+    for (const d of list) {
+      const [label, cls] = DECISION[d.decision] ?? [d.decision, "hold"];
+      const row = el("div", "entry " + cls);
+      row.append(el("div", "when", `${ago(d.at)} · log #${d.seq}`));
+      const what = el("div", "what");
+      what.append(el("b", "mono", `${d.label}.pools.wader.eth`), el("span", "status " + cls, label));
+      row.append(what);
+      if (d.reason) row.append(el("p", "why", d.reason));
+      const line = el("div", "moves");
+      if (d.tokens) line.append(el("span", null, d.tokens.map(t => t.split(" ")[0]).join(" / ")));
+      if (d.tx) { const a = el("a", null, "see it on Sepolia"); a.href = `${ETHERSCAN}/tx/${d.tx}`; a.target = "_blank"; a.rel = "noopener"; line.append(a); }
+      if (d.error) line.append(el("span", "out", d.error.slice(0, 120)));
+      row.append(line);
+      box.append(row);
+    }
+    if (list.length === 0) box.append(el("div", "entry", "No requests yet."));
+  }
+  function renderTokenCheck(c) {
+    const box = $("tokenCheck"); box.replaceChildren();
+    if (!c) { box.textContent = "not available right now"; return; }
+    const head = { "looks-fine": "Nothing fishy in either token.", caution: "Worth a look, nothing dangerous.", danger: "One of the tokens looks dangerous, so the agent won't add money here." }[c.verdict];
+    box.append(el("p", null, head));
+    for (const t of c.tokens) {
+      const row = el("div", "tok");
+      const tl = el("a", "mono", t.symbol); tl.href = `${SCAN}/token/${t.id}`; tl.target = "_blank"; tl.rel = "noopener";
+      const b = el("b"); b.append(tl); row.append(b);
+      if (t.flags.length === 0) row.append(el("span", "ok", "clean: no special issuer powers, no transfer fees, not a copy"));
+      else row.append(el("span", t.flags.some(f => f.level === "danger") ? "bad" : "warn", t.flags.map(f => f.text).join("; ")));
+      box.append(row);
+    }
+  }
+  async function loadNames() {
+    try {
+      const r = await fetch("/api/names"); if (!r.ok) throw new Error();
+      const { names } = await r.json();
+      const box = $("nameList"); box.replaceChildren();
+      for (const n of names) {
+        const row = el("div");
+        const head = el("div"); head.append(el("span", "ens", n.name), el("span", "role", n.role)); row.append(head);
+        for (const [k, v] of Object.entries(n.records)) {
+          if (v == null || v === "") continue;
+          const rec = el("div", "rec"); rec.append(el("span", "k", k), v); row.append(rec);
+        }
+        box.append(row);
+      }
+    } catch { $("nameList").replaceChildren(el("div", "small", "Couldn't read ENS right now.")); }
+  }
+
   setInterval(() => { if (lastRead) $("fresh").innerHTML = `<span class="pulse"></span>updated ${Math.round((Date.now() - lastRead) / 1000)}s ago`; }, 1000);
-  drawProfile(null); loadBook(); loadGuardian();
+  drawProfile(null); loadBook(); loadGuardian(); loadNames();
   setInterval(loadBook, 30000); setInterval(loadGuardian, 60000);
   window.addEventListener("resize", () => $("tip").classList.remove("on"));
 </script>
