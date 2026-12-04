@@ -6,9 +6,10 @@ import { PrivateKey, createClientHederaSigner } from "@x402/hedera";
 import { ExactHederaScheme } from "@x402/hedera/exact/client";
 import { HBAR_ASSET, NETWORK } from "./config.ts";
 import { NotAPoolError, type PoolFacts } from "./pool.ts";
+import type { V4PoolFacts } from "./v4pool.ts";
 
 export type Purchase = {
-  facts: PoolFacts;
+  facts: PoolFacts | V4PoolFacts;
   // What the agent paid, or null when the seller charged nothing.
   paid: { tinybar: string; to: string; tx: string } | null;
 };
@@ -42,8 +43,8 @@ export function factsBuyer(agentId: string, agentKey: string, factsUrl: string, 
     }
     if (!response.ok) throw new Error(`The facts service answered ${response.status}`);
 
-    const facts = (await response.json()) as PoolFacts;
-    if (typeof facts?.pool?.address !== "string" || typeof facts?.window?.swaps !== "number") {
+    const facts = (await response.json()) as PoolFacts | V4PoolFacts;
+    if (typeof facts?.pool !== "object" || typeof facts?.window?.swaps !== "number") {
       throw new Error("The facts service returned something that is not pool facts");
     }
 

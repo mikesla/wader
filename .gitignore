@@ -9,3 +9,5 @@ cache/
 *.log
 public/checkout.js
 public/checkout.js.map
+hook/lib/
+hook/broadcast/*/31337/

@@ -1,0 +1,80 @@
+// What the guardian may do on its own, what needs the owner, and what it may not do at all.
+// The model proposes; this code decides. Amounts are in tinybars of HBAR value.
+
+export type Proposal =
+  | { action: "hold"; reason: string }
+  | { action: "add"; valueTinybar: bigint; widthPct: number; reason: string }
+  | { action: "remove"; positionId: bigint; reason: string };
+
+export type Limits = {
+  // Largest single add the guardian may make.
+  maxPerAction: bigint;
+  // Most it may add in 24 hours, approved actions included.
+  maxPerDay: bigint;
+  // Most of the treasury that may sit in the pool after the action, in percent.
+  maxShareInPoolPct: number;
+  // Adds above this need the owner's approval; at or below it the guardian acts alone.
+  approvalAbove: bigint;
+  // Range width the guardian may choose, in percent either side of the price.
+  minWidthPct: number;
+  maxWidthPct: number;
+};
+
+export type Treasury = {
+  // Value of what the agent holds outside the pool and inside it, in tinybars.
+  freeValue: bigint;
+  inPoolValue: bigint;
+  addedLast24h: bigint;
+  positions: bigint[];
+};
+
+export type Verdict =
+  | { verdict: "hold" }
+  | { verdict: "execute" }
+  | { verdict: "needs-approval"; rule: string }
+  | { verdict: "blocked"; rule: string; detail: string };
+
+export function judge(p: Proposal, t: Treasury, limits: Limits): Verdict {
+  if (p.action === "hold") return { verdict: "hold" };
+
+  if (p.action === "remove") {
+    if (!t.positions.includes(p.positionId)) {
+      return { verdict: "blocked", rule: "unknown-position", detail: `position ${p.positionId} is not held by the agent` };
+    }
+    // Taking liquidity out lowers risk to the treasury but hurts the pool: the owner decides.
+    return { verdict: "needs-approval", rule: "removal" };
+  }
+
+  if (p.valueTinybar <= 0n) return { verdict: "blocked", rule: "non-positive-size", detail: "nothing to add" };
+  if (p.widthPct < limits.minWidthPct || p.widthPct > limits.maxWidthPct) {
+    return {
+      verdict: "blocked",
+      rule: "range-width",
+      detail: `width ${p.widthPct}% is outside ${limits.minWidthPct}–${limits.maxWidthPct}%`,
+    };
+  }
+  if (p.valueTinybar > limits.maxPerAction) {
+    return { verdict: "blocked", rule: "max-per-action", detail: `${p.valueTinybar} is above the per-action limit ${limits.maxPerAction}` };
+  }
+  if (t.addedLast24h + p.valueTinybar > limits.maxPerDay) {
+    return {
+      verdict: "blocked",
+      rule: "max-per-day",
+      detail: `${t.addedLast24h} already added today; ${p.valueTinybar} more would pass ${limits.maxPerDay}`,
+    };
+  }
+  if (p.valueTinybar > t.freeValue) {
+    return { verdict: "blocked", rule: "not-enough-funds", detail: `${p.valueTinybar} asked, ${t.freeValue} free` };
+  }
+  const total = t.freeValue + t.inPoolValue;
+  const afterInPool = t.inPoolValue + p.valueTinybar;
+  if (total > 0n && afterInPool * 100n > total * BigInt(limits.maxShareInPoolPct)) {
+    return {
+      verdict: "blocked",
+      rule: "max-share-in-pool",
+      detail: `${(Number(afterInPool * 1000n / total) / 10).toFixed(1)}% of the treasury would be in the pool, limit ${limits.maxShareInPoolPct}%`,
+    };
+  }
+  if (p.valueTinybar > limits.approvalAbove) return { verdict: "needs-approval", rule: "above-approval-threshold" };
+  return { verdict: "execute" };
+}

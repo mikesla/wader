@@ -5,10 +5,12 @@ import express from "express";
 import { paymentMiddleware, x402ResourceServer } from "@x402/express";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import { ExactHederaScheme } from "@x402/hedera/exact/server";
-import { HBAR_ASSET, NETWORK, formatHbar, supplierConfig } from "./config.ts";
+import { HBAR_ASSET, NETWORK, formatHbar, supplierConfig, v4Config } from "./config.ts";
 import { DEFAULT_POOL, NotAPoolError, readPool } from "./pool.ts";
+import { isV4PoolId, readV4Pool } from "./v4pool.ts";
 
 const config = supplierConfig();
+const v4 = v4Config();
 
 const facilitator = new HTTPFacilitatorClient({ url: config.facilitatorUrl });
 const resourceServer = new x402ResourceServer(facilitator).register(NETWORK, new ExactHederaScheme());
@@ -55,6 +57,11 @@ app.use(
 app.get("/pool-facts", async (req, res) => {
   const pool = typeof req.query.pool === "string" ? req.query.pool : DEFAULT_POOL;
   try {
+    if (isV4PoolId(pool)) {
+      if (!v4) throw new NotAPoolError("Uniswap v4 pools are not set up on this service");
+      res.json(await readV4Pool(v4, pool));
+      return;
+    }
     res.json(await readPool(pool));
   } catch (error) {
     if (error instanceof NotAPoolError) {

@@ -47,6 +47,14 @@ export function serverConfig() {
   };
 }
 
+// A Uniswap v4 network where pools use the PoolPassport hook; null when not set up.
+export function v4Config() {
+  const rpcUrl = process.env.V4_RPC_URL?.trim();
+  const passport = process.env.PASSPORT_ADDRESS?.trim();
+  if (!rpcUrl || !passport) return null;
+  return { rpcUrl, passport: passport as `0x${string}`, network: process.env.V4_NETWORK ?? "unknown" };
+}
+
 export function supplierConfig() {
   return {
     supplierId: required("SUPPLIER_ID"),

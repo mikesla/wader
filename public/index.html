@@ -3,170 +3,502 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>wader-agent</title>
+<title>wader · a liquidity helper for small projects</title>
+<meta name="description" content="An agent on Hedera that looks after a small project's thin pool on SaucerSwap, asks the team before big moves, and writes every call down on Hedera.">
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #f6f7f9; --card: #ffffff; --line: #e3e6eb; --text: #1b1f27; --muted: #667085;
-    --link: #2b5fd9; --in: #0f7b4f; --out: #b42318; --chip: #eef1f5;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0f1216; --card: #171b21; --line: #272d36; --text: #e6e9ee; --muted: #8b95a5;
-      --link: #7aa5ff; --in: #4fd1a1; --out: #ff8a7a; --chip: #212730;
-    }
+    --deep: #071722; --sea: #0b2230; --line: #1c4152; --foam: #e9f3f2; --mist: #8eaab1;
+    --tide: #5fd4c4; --sand: #d9b77a; --coral: #ff8f7a; --kelp: #7fd39a;
+    --serif: "Instrument Serif", Georgia, serif; --sans: Inter, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  a { color: var(--link); text-decoration: none; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--deep); color: var(--foam); font: 15px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+  a { color: var(--tide); text-decoration: none; }
   a:hover { text-decoration: underline; }
-  main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 48px; }
-  header h1 { margin: 0; font-size: 22px; }
-  header p { margin: 4px 0 0; color: var(--muted); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
-  .ids { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 20px; }
-  .ids div { padding: 14px 16px; }
-  .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 12px; }
-  .tile { padding: 14px 16px; }
-  .tile .value { font-size: 22px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
-  .tile .note { color: var(--muted); font-size: 12px; margin-top: 2px; }
-  .in { color: var(--in); } .out { color: var(--out); } .muted { color: var(--muted); }
-  .tag { margin-left: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; font-size: 11px; color: var(--muted); }
-  h2 { font-size: 16px; margin: 28px 0 10px; }
-  .buy { padding: 14px 16px; }
-  .buy .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
-  .buy pre { background: var(--chip); border-radius: 6px; padding: 10px 12px; margin: 8px 0 0; overflow-x: auto; font-size: 12px; line-height: 1.45; }
-  .buy code { display: block; background: var(--chip); border-radius: 6px; padding: 10px 12px; margin-top: 8px; overflow-x: auto; white-space: nowrap; }
-  .table { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  th, td { text-align: left; padding: 10px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  th { color: var(--muted); font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; }
-  tr:last-child td { border-bottom: 0; }
-  td.amount, th.amount { text-align: right; }
-  .sub { color: var(--muted); font-size: 12px; white-space: normal; max-width: 320px; }
-  .chip { background: var(--chip); border-radius: 999px; padding: 2px 10px; font-size: 12px; }
-  .empty, .error { padding: 24px 16px; color: var(--muted); }
-  footer { margin-top: 20px; color: var(--muted); font-size: 12px; }
+  .mono { font-family: var(--mono); }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 20px; }
+  .kicker { font: 500 12px var(--mono); letter-spacing: .12em; color: var(--tide); }
+  h1, h2 { font-family: var(--serif); font-weight: 400; letter-spacing: -.01em; margin: 0; }
+  h2 { font-size: 40px; line-height: 1.05; }
+
+  /* top line */
+  .top { display: flex; align-items: center; gap: 28px; padding: 22px 0; font-size: 14px; }
+  .wordmark { font: 28px/1 var(--serif); color: var(--foam); letter-spacing: -.01em; }
+  .wordmark:hover { text-decoration: none; }
+  .wordmark em { color: var(--tide); }
+  .top nav { display: flex; gap: 22px; }
+  .top nav a { color: var(--mist); }
+  .top .right { margin-left: auto; font: 12px var(--mono); color: var(--mist); display: flex; gap: 16px; }
+  .pulse { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--kelp); margin-right: 7px; box-shadow: 0 0 0 0 rgba(127, 211, 154, .6); animation: pulse 2.4s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(127, 211, 154, 0); } 100% { box-shadow: 0 0 0 0 rgba(127, 211, 154, 0); } }
+  @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+
+  /* hero */
+  .hero { padding: 40px 0 0; }
+  .hero h1 { font-size: 96px; line-height: .95; margin: 14px 0 22px; }
+  .hero h1 em { color: var(--tide); }
+  .hero-row { display: grid; grid-template-columns: 1fr 340px; gap: 48px; align-items: end; }
+  .lead { font-size: 18px; color: var(--mist); max-width: 620px; margin: 0; }
+  .cta { display: flex; flex-direction: column; gap: 10px; }
+  .btn { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-radius: 4px; font-weight: 600; border: 1px solid var(--line); color: var(--foam); }
+  .btn:hover { text-decoration: none; border-color: var(--tide); }
+  .btn.primary { background: var(--tide); color: var(--deep); border-color: var(--tide); }
+  .btn .mono { font-weight: 500; font-size: 13px; }
+  .proof { margin-top: 4px; font: 12px var(--mono); color: var(--mist); }
+  .proof a { color: var(--kelp); }
+
+  /* depth profile */
+  .profile { margin-top: 44px; position: relative; }
+  .profile svg { display: block; width: 100%; height: auto; }
+  .profile .caption { display: flex; justify-content: space-between; gap: 16px; font: 12px var(--mono); color: var(--mist); padding: 10px 0 0; flex-wrap: wrap; }
+  .tip { position: absolute; pointer-events: none; background: var(--foam); color: var(--deep); padding: 8px 10px; border-radius: 4px; font: 12px/1.45 var(--mono); white-space: nowrap; transform: translate(-50%, -115%); opacity: 0; transition: opacity .12s; }
+  .tip.on { opacity: 1; }
+
+  /* bands */
+  .band { border-top: 1px solid var(--line); padding: 64px 0; }
+  .band-head { display: grid; grid-template-columns: 300px 1fr; gap: 40px; margin-bottom: 36px; }
+  .band-head p { margin: 0; color: var(--mist); max-width: 620px; align-self: end; }
+
+  /* equation */
+  .equation { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 24px; align-items: end; }
+  .term .name { font: 13px var(--sans); color: var(--mist); margin-bottom: 6px; }
+  .term .fig { font: 400 64px/1 var(--serif); letter-spacing: -.02em; }
+  .term .sub { font: 12px var(--mono); color: var(--mist); margin-top: 8px; min-height: 1.5em; }
+  .op { font: 48px/1 var(--serif); color: var(--line); padding-bottom: 22px; }
+  .verdict { margin-top: 28px; display: inline-flex; gap: 10px; align-items: center; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; font-size: 14px; }
+  .aside-facts { margin-top: 36px; display: flex; gap: 48px; flex-wrap: wrap; font-size: 14px; color: var(--mist); }
+  .aside-facts b { display: block; font: 500 20px var(--mono); color: var(--foam); }
+
+  /* voyage */
+  .voyage { display: grid; grid-template-columns: repeat(3, 1fr); position: relative; }
+  .voyage::before { content: ""; position: absolute; top: 15px; left: 0; right: 0; border-top: 1px dashed var(--line); }
+  .leg { position: relative; padding-right: 32px; }
+  .leg .dot { width: 31px; height: 31px; border-radius: 50%; background: var(--deep); border: 1px solid var(--tide); color: var(--tide); display: grid; place-items: center; font: 13px var(--mono); position: relative; }
+  .leg h3 { font: 600 16px var(--sans); margin: 18px 0 8px; }
+  .leg p { margin: 0; color: var(--mist); font-size: 14px; }
+  .costs { margin-top: 36px; font: 13px var(--mono); color: var(--mist); display: flex; gap: 28px; flex-wrap: wrap; }
+  .costs b { color: var(--foam); font-weight: 500; }
+
+  /* paper report */
+  .paper { background: #f4efe4; color: #1d2a2f; border-radius: 2px; padding: 40px 44px; display: grid; grid-template-columns: 1.1fr 1fr; gap: 44px; box-shadow: 0 30px 60px rgba(0, 0, 0, .35); }
+  .paper .stamp { font: 11px var(--mono); letter-spacing: .1em; color: #8a7a55; }
+  .paper h3 { font: 400 38px/1.05 var(--serif); margin: 8px 0 6px; }
+  .paper .meta { font: 12px var(--mono); color: #6d7a7e; margin-bottom: 18px; }
+  .paper .body { font: 400 19px/1.5 var(--serif); margin: 0; }
+  .paper table { width: 100%; border-collapse: collapse; font: 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+  .paper th { text-align: left; font: 500 11px var(--mono); letter-spacing: .08em; color: #8a7a55; padding: 0 0 8px; border-bottom: 1px solid #d8cfbb; }
+  .paper td { padding: 9px 0; border-bottom: 1px solid #e4dccb; vertical-align: top; }
+  .paper td + td, .paper th + th { padding-left: 12px; }
+  .paper .note { font: 12px var(--mono); color: #6d7a7e; margin-top: 14px; word-break: break-all; }
+
+  /* terminal */
+  .buy { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .term-box { background: #02090d; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .term-box .bar { display: flex; gap: 7px; padding: 10px 12px; border-bottom: 1px solid var(--line); font: 11px var(--mono); color: var(--mist); align-items: center; }
+  .term-box .bar i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); display: inline-block; }
+  .term-box pre { margin: 0; padding: 16px 18px; font: 12.5px/1.65 var(--mono); color: #cfe3e1; overflow-x: auto; white-space: pre; }
+  .term-box pre .c { color: var(--mist); }
+  .term-box pre .p { color: var(--tide); }
+  .buy .text p { color: var(--mist); margin: 0 0 14px; }
+  .buy .text ul { margin: 0; padding-left: 18px; color: var(--mist); }
+  .buy .text li { margin-bottom: 8px; }
+  details { margin-top: 16px; }
+  details summary { cursor: pointer; color: var(--tide); font-size: 14px; }
+
+  /* logbook */
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+  .chip { font: 12.5px var(--mono); padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--mist); cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--foam); color: var(--deep); border-color: var(--foam); }
+  .log { border-left: 1px solid var(--line); margin-left: 6px; }
+  .entry { position: relative; padding: 0 0 26px 28px; }
+  .entry::before { content: ""; position: absolute; left: -5px; top: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--deep); border: 1px solid var(--mist); }
+  .entry.outside::before { border-color: var(--kelp); background: var(--kelp); }
+  .entry.check::before { border-color: var(--coral); }
+  .entry .when { font: 12px var(--mono); color: var(--mist); }
+  .entry .what { font-size: 15px; margin: 2px 0 6px; }
+  .entry .what b { font-weight: 500; }
+  .side-tag { font: 11px var(--mono); padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--mist); margin-left: 8px; }
+  .side-tag.outside { color: var(--kelp); border-color: var(--kelp); }
+  .side-tag.check { color: var(--coral); border-color: var(--coral); }
+  .side-tag.owner { color: var(--sand); border-color: #5d4f33; }
+  .moves { display: flex; gap: 8px 18px; flex-wrap: wrap; font: 12.5px var(--mono); }
+  .moves .in { color: var(--kelp); } .moves .out { color: var(--coral); } .moves .net { color: var(--foam); }
+  .moves a { color: var(--mist); }
+  .more { margin: 8px 0 0 34px; }
+  .rules { margin-top: 36px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; border-top: 1px solid var(--line); }
+  .rules div { padding: 16px 16px 0 0; color: var(--mist); font-size: 14px; }
+  .rules b { display: block; font: 400 34px/1.1 var(--serif); color: var(--foam); margin-bottom: 4px; }
+  .small { color: var(--mist); font-size: 14px; margin-top: 18px; }
+  .status { font: 11.5px var(--mono); padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line); margin-left: 8px; white-space: nowrap; }
+  .status.acted { color: var(--kelp); border-color: var(--kelp); }
+  .status.waiting { color: var(--sand); border-color: var(--sand); }
+  .status.blocked, .status.failed { color: var(--coral); border-color: var(--coral); }
+  .status.hold { color: var(--mist); }
+  .entry.acted::before { border-color: var(--kelp); background: var(--kelp); }
+  .entry.waiting::before { border-color: var(--sand); background: var(--sand); }
+  .entry.blocked::before, .entry.failed::before { border-color: var(--coral); }
+  .why { margin: 4px 0 8px; max-width: 760px; color: var(--foam); font-size: 15px; }
+  .hint { font: 12px var(--mono); color: var(--sand); }
+  footer { border-top: 1px solid var(--line); padding: 36px 0 70px; color: var(--mist); font-size: 13px; }
+
+  @media (max-width: 900px) {
+    .hero h1 { font-size: 58px; }
+    .hero-row, .band-head, .paper, .buy { grid-template-columns: 1fr; }
+    .equation { grid-template-columns: 1fr; gap: 8px; }
+    .op { padding: 0; font-size: 32px; }
+    .term .fig { font-size: 52px; }
+    .voyage { grid-template-columns: 1fr; gap: 28px; }
+    .rules { grid-template-columns: repeat(2, 1fr); }
+    .voyage::before { display: none; }
+    .top nav { display: none; }
+    .paper { padding: 26px 22px; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>wader-agent</h1>
-    <p>An agent on Hedera testnet that sells health reports on thin liquidity pools to the small projects behind them, pays its own costs and keeps its books in public.</p>
+<div class="wrap">
+
+  <header class="top">
+    <a class="wordmark" href="/">wa<em>d</em>er</a>
+    <nav><a href="#calls">What it did</a><a href="#rules">Its rules</a><a href="#ledger">Money</a><a href="#log">Logbook</a><a href="#buy">Get a report</a></nav>
+    <div class="right"><span>hedera testnet</span><span id="fresh"><span class="pulse"></span>live</span></div>
   </header>
 
-  <section class="card ids">
-    <div><div class="label">Agent account</div><a class="mono" id="account" target="_blank" rel="noopener">…</a></div>
-    <div><div class="label">Ledger topic (HCS)</div><a class="mono" id="topic" target="_blank" rel="noopener">…</a></div>
-    <div><div class="label">Network</div><span class="mono" id="network">…</span></div>
+  <section class="hero">
+    <div class="kicker">A LIQUIDITY HELPER FOR SMALL TOKEN PROJECTS</div>
+    <h1>How <em>deep</em> is<br>your pool?</h1>
+    <div class="hero-row">
+      <p class="lead">Small projects usually start with a thin pool, so one big trade can push the price ten percent. wader keeps an eye on the pool and, when it gets too shallow, adds liquidity from the project's own funds. Small moves it makes on its own. Bigger ones it runs by the team first. Every call it makes, and why, gets written down on Hedera.</p>
+      <div class="cta">
+        <a class="btn primary" href="#calls">See what it decided <span class="mono">→</span></a>
+        <a class="btn" href="#rules">What it's allowed to do <span class="mono">→</span></a>
+        <div class="proof" id="poolLine">demo pool on SaucerSwap, Hedera testnet</div>
+      </div>
+    </div>
+    <div class="profile" id="profile">
+      <svg id="profileSvg" viewBox="0 0 1120 300" role="img" aria-label="How deep the demo pool is right now"></svg>
+      <div class="tip" id="tip"></div>
+      <div class="caption"><span id="profileName">Our demo pool right now</span><span>← price going down · how much it takes · price going up →</span></div>
+    </div>
   </section>
 
-  <section class="tiles">
-    <div class="card tile"><div class="label">Revenue from others</div><div class="value in" id="income">…</div><div class="note">paid by accounts that are not the owner's</div></div>
-    <div class="card tile"><div class="label">Own test purchases</div><div class="value muted" id="incomeOwn">…</div><div class="note">paid by the owner's accounts; not revenue</div></div>
-    <div class="card tile"><div class="label">Expenses</div><div class="value out" id="expense">…</div><div class="note">from the ledger</div></div>
-    <div class="card tile"><div class="label">Network fees</div><div class="value out" id="fees">…</div><div class="note">paid by the account, from the chain</div></div>
-    <div class="card tile"><div class="label">Balance</div><div class="value" id="balance">…</div><div class="note" id="funding">…</div></div>
+  <section class="band" id="calls">
+    <div class="band-head">
+      <div><div class="kicker">WHAT IT DID</div><h2>Its latest<br>calls.</h2></div>
+      <p id="callsIntro">Every so often it looks at the pool and picks one thing: add liquidity, take some out, or leave it alone. Here's what it chose and why, read straight from its log on Hedera.</p>
+    </div>
+    <div class="filters" role="group" aria-label="Filter the calls">
+      <button class="chip" data-c="all" aria-pressed="true">all</button>
+      <button class="chip" data-c="acted" aria-pressed="false">acted</button>
+      <button class="chip" data-c="waiting" aria-pressed="false">waiting for the team</button>
+      <button class="chip" data-c="blocked" aria-pressed="false">stopped by its rules</button>
+    </div>
+    <div class="log" id="callList"></div>
+    <div class="more"><button class="chip" id="moreCalls" hidden>show more</button></div>
   </section>
 
-  <h2>Buy a report</h2>
-  <section class="card buy">
-    <div><span id="what">…</span> Price: <strong id="price">…</strong>, paid over <a href="https://www.x402.org" target="_blank" rel="noopener">x402</a>.</div>
-    <code class="mono" id="endpoint">…</code>
-    <div class="note" id="pricing"></div>
+  <section class="band" id="rules">
+    <div class="band-head">
+      <div><div class="kicker">ITS RULES</div><h2>What it can do<br>on its own.</h2></div>
+      <p>The AI suggests, but these limits are plain code, so no matter what it says it can't go past them. When it wants more, it posts a request and waits. The team says yes with one message on Hedera that only their key can send.</p>
+    </div>
+    <div class="voyage">
+      <div class="leg"><div class="dot">1</div><h3>Look</h3><p>It buys fresh numbers about the pool from a data service and pays for them itself: how much it takes to move the price, the last day's trades, what liquidity providers earn.</p></div>
+      <div class="leg"><div class="dot">2</div><h3>Think</h3><p>Claude reads the numbers and the project's funds and suggests one move with a short reason. Then the rules below decide if it goes through.</p></div>
+      <div class="leg"><div class="dot">3</div><h3>Act and write it down</h3><p>Allowed moves happen right away on SaucerSwap. Every call goes into its log, including the ones its rules stopped and the ones waiting for the team.</p></div>
+    </div>
+    <div class="rules" id="rulesList">
+      <div><b>5 ℏ</b>the most it adds without asking</div>
+      <div><b>10 ℏ</b>the most in one move, even with a yes</div>
+      <div><b>30 ℏ</b>the most it adds in a day</div>
+      <div><b>60%</b>the most of the funds it keeps in the pool</div>
+      <div><b>always asks</b>before taking liquidity out</div>
+    </div>
   </section>
 
-  <h2>Buy from your own code</h2>
-  <section class="card buy">
-    <div>You need a Hedera testnet account with a little HBAR (free from the <a href="https://portal.hedera.com" target="_blank" rel="noopener">Hedera portal</a>). Your key signs the payment on your machine and is never sent to us.</div>
-    <code class="mono">npm i @x402/fetch @x402/hedera</code>
-    <code class="mono">HEDERA_ACCOUNT_ID=0.0.xxxxx HEDERA_PRIVATE_KEY=302e… node buy.mjs</code>
-    <div class="note"><a href="/buy.mjs" download>Download buy.mjs</a> · prints the commentary and the depth table · add a pool address as an argument for another SaucerSwap V2 pool</div>
-    <pre class="mono" id="snippet">…</pre>
-    <div class="note" style="margin-top:12px"><strong>Example agent:</strong> <a href="/liquidity-assistant.ts">liquidity-assistant.ts</a> — a liquidity assistant for a small project. Claude decides when it needs a report and buys one from this agent within a budget capped in code, then answers the team's question from it.</div>
+  <section class="band" id="ledger">
+    <div class="band-head">
+      <div><div class="kicker">MONEY</div><h2>What it earned,<br>what it spent.</h2></div>
+      <p>The agent pays its own way: the pool data and the AI come out of its account. It also sells pool reports to anyone who wants one. Only buyers who aren't us count as income here; our own test buys and a check we paid for are kept apart.</p>
+    </div>
+    <div class="equation">
+      <div class="term"><div class="name">Earned from buyers</div><div class="fig" id="rev">…</div><div class="sub" id="revSub"></div></div>
+      <div class="op">−</div>
+      <div class="term"><div class="name">Spent</div><div class="fig" id="cost">…</div><div class="sub" id="costSub"></div></div>
+      <div class="op">=</div>
+      <div class="term"><div class="name">Left</div><div class="fig" id="kept">…</div><div class="sub">network fees are a rough share</div></div>
+    </div>
+    <div class="verdict" id="verdict"></div>
+    <div class="aside-facts">
+      <div>Balance<b id="balance">…</b></div>
+      <div>Put in by us at the start<b id="funding">…</b></div>
+      <div>Our own test buys<b id="ownNet">…</b></div>
+      <div>Agent's account<b><a class="mono" id="account" target="_blank" rel="noopener">…</a></b></div>
+    </div>
   </section>
 
-  <h2>Ledger</h2>
-  <section class="card table">
-    <table>
-      <thead><tr><th>#</th><th>Time (UTC)</th><th>Type</th><th>For</th><th>Counterparty</th><th>Transaction</th><th class="amount">Amount</th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
-    <div class="empty" id="empty" hidden>No entries yet.</div>
-    <div class="error" id="error" hidden></div>
+  <section class="band" id="log">
+    <div class="band-head">
+      <div><div class="kicker">LOGBOOK</div><h2>Every payment,<br>in and out.</h2></div>
+      <p>Each sale with what it cost, plus what the agent paid for its own work. It all lives in a public topic on Hedera, <a class="mono" id="topic" target="_blank" rel="noopener">…</a>, and every line links to its transaction.</p>
+    </div>
+    <div class="filters" role="group" aria-label="Filter the logbook">
+      <button class="chip" data-f="all" aria-pressed="true">all</button>
+      <button class="chip" data-f="outside" aria-pressed="false">its own work and buyers</button>
+      <button class="chip" data-f="check" aria-pressed="false">paid checks</button>
+      <button class="chip" data-f="owner" aria-pressed="false">our test buys</button>
+    </div>
+    <div class="log" id="logList"></div>
+    <div class="more"><button class="chip" id="moreBtn" hidden>show more</button></div>
   </section>
 
-  <footer>Entries tagged “own test” or “owner” involve the owner's own accounts and are not counted as revenue. Ledger entries are messages in the HCS topic above; balance and fees are read from the Hedera mirror node. <span id="readAt"></span></footer>
-</main>
+  <section class="band" id="buy">
+    <div class="band-head">
+      <div><div class="kicker">GET A REPORT</div><h2>Want this for<br>your own pool?</h2></div>
+      <p>The same look at a pool that the agent uses for itself, written up in plain words. Any SaucerSwap pool on Hedera testnet, <span id="reportPrice">0.5 ℏ</span>, paid with an x402 client. If your request gets lost and you send it again, you won't pay twice.</p>
+    </div>
+    <div class="buy">
+      <div class="term-box">
+        <div class="bar"><i></i><i></i><i></i><span>&nbsp;any x402 client</span></div>
+        <pre id="curlBox"></pre>
+      </div>
+      <div class="term-box">
+        <div class="bar"><i></i><i></i><i></i><span>&nbsp;or our script</span></div>
+        <pre><span class="p">$</span> npm i @x402/fetch @x402/hedera
+<span class="p">$</span> HEDERA_ACCOUNT_ID=0.0.xxxxx \
+  HEDERA_PRIVATE_KEY=302e… \
+  node buy.mjs <span class="c"># add a pool address if you like</span></pre>
+      </div>
+    </div>
+    <p class="small"><a href="/buy.mjs" download>Download buy.mjs</a> · <a href="/liquidity-assistant.ts">an example agent</a> that buys a report only when it needs one · your key stays on your machine</p>
+  </section>
+
+  <footer>wader runs on Hedera testnet with test tokens, so nothing here is real money. The demo pool's trades come from a script run by us to give the agent something to react to; we say so wherever it matters. Calls and payments are read from public topics on Hedera. <span id="readAt"></span></footer>
+</div>
+
 <script>
   const SCAN = "https://hashscan.io/testnet";
   const $ = id => document.getElementById(id);
-  const hbar = tinybar => {
-    const n = BigInt(tinybar), neg = n < 0n, abs = neg ? -n : n;
-    const frac = (abs % 100000000n).toString().padStart(8, "0").replace(/0+$/, "");
-    return (neg ? "-" : "") + (abs / 100000000n).toString() + (frac ? "." + frac : "") + " ℏ";
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const hbar = (t, sign = "") => {
+    const n = BigInt(t), neg = n < 0n, a = neg ? -n : n;
+    const frac = (a % 100000000n).toString().padStart(8, "0").slice(0, 4).replace(/0+$/, "");
+    return (neg ? "−" : sign) + (a / 100000000n).toString() + (frac ? "." + frac : "") + " ℏ";
   };
-  const link = (text, href, mono = true) => {
-    const a = document.createElement("a");
-    a.textContent = text; a.href = href; a.target = "_blank"; a.rel = "noopener";
-    if (mono) a.className = "mono";
-    return a;
-  };
-  const cell = (row, content, className) => {
-    const td = row.insertCell();
-    if (className) td.className = className;
-    if (content instanceof Node) td.append(content); else td.textContent = content;
-    return td;
-  };
-  const shortTx = tx => tx.length > 30 ? tx.slice(0, 16) + "…" + tx.slice(-8) : tx;
+  const num = v => Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const ago = iso => { const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000); return s < 60 ? Math.round(s) + "s ago" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " d ago"; };
+  const short = s => s.length > 24 ? s.slice(0, 12) + "…" + s.slice(-6) : s;
+  const txLink = (tx, text) => { const a = el("a", null, text ?? short(tx)); a.href = `${SCAN}/transaction/${encodeURIComponent(tx)}`; a.target = "_blank"; a.rel = "noopener"; return a; };
 
-  async function load() {
-    try {
-      const response = await fetch("/api/book");
-      if (!response.ok) throw new Error("The ledger could not be read right now.");
-      const { info, book } = await response.json();
-      $("account").textContent = book.agent; $("account").href = `${SCAN}/account/${book.agent}`;
-      $("topic").textContent = book.topic; $("topic").href = `${SCAN}/topic/${book.topic}`;
-      $("network").textContent = info.network;
-      $("income").textContent = "+" + hbar(book.incomeExternal);
-      $("incomeOwn").textContent = "+" + hbar(book.incomeOwn);
-      $("expense").textContent = "-" + hbar(book.expense);
-      $("fees").textContent = "-" + hbar(book.networkFees);
-      $("balance").textContent = hbar(book.balance);
-      $("funding").textContent = `includes ${hbar(book.funding)} put in by the owner`;
-      const [route, offer] = Object.entries(info.paid)[0];
-      $("what").textContent = offer.what + ".";
-      $("price").textContent = offer.price ?? "not selling";
-      const p = info.pricing;
-      const state = { normal: "Selling at the base price.", lean: "Balance is low: the price is raised.", paused: "Balance is below the floor: sales are paused." }[p.mode];
-      $("pricing").textContent = `${state} Base price ${p.basePrice} while the balance is at least ${p.comfort}; up to ${p.maxMultiplier}x as it falls to ${p.floor}; no sales below that.`;
-      $("endpoint").textContent = route.replace("GET ", "GET " + location.origin);
-      const rows = $("rows"); rows.replaceChildren();
-      for (const e of book.entries) {
-        const row = rows.insertRow();
-        cell(row, String(e.seq));
-        cell(row, e.at.replace("T", " ").slice(0, 19));
-        const chip = document.createElement("span"); chip.className = "chip"; chip.textContent = e.kind;
-        cell(row, chip);
-        const what = cell(row, e.what);
-        if (e.note) { const note = document.createElement("div"); note.className = "sub"; note.textContent = e.note; what.append(note); }
-        const party = cell(row, /^0\.0\.\d+$/.test(e.party) ? link(e.party, `${SCAN}/account/${e.party}`) : e.party);
-        if (e.own) { const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = e.kind === "income" ? "own test" : "owner"; party.append(tag); }
-        cell(row, link(shortTx(e.tx), `${SCAN}/transaction/${encodeURIComponent(e.tx)}`));
-        cell(row, (e.kind === "income" ? "+" : "-") + hbar(e.tinybar), "amount " + (e.kind !== "income" ? "out" : e.own ? "muted" : "in"));
-      }
-      $("empty").hidden = book.entries.length > 0;
-      $("error").hidden = true;
-      $("readAt").textContent = "Read at " + book.readAt.replace("T", " ").slice(0, 19) + " UTC.";
-    } catch (error) {
-      $("error").textContent = error.message; $("error").hidden = false;
+  // ---------------- depth profile: the pool drawn as water over a seabed
+  const SVG = "http://www.w3.org/2000/svg";
+  const svgEl = (tag, attrs) => { const e = document.createElementNS(SVG, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  function smooth(points) {
+    let d = `M ${points[0][0]} ${points[0][1]}`;
+    for (let i = 0; i < points.length - 1; i++) {
+      const p0 = points[i - 1] ?? points[i], p1 = points[i], p2 = points[i + 1], p3 = points[i + 2] ?? p2;
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      d += ` C ${c1[0]} ${c1[1]}, ${c2[0]} ${c2[1]}, ${p2[0]} ${p2[1]}`;
     }
+    return d;
   }
-  fetch("/buy.mjs").then(r => r.text()).then(t => { $("snippet").textContent = t; }).catch(() => {});
-  load();
-  setInterval(load, 30000);
+  function drawProfile(depth, pair) {
+    const svg = $("profileSvg"); svg.replaceChildren();
+    const W = 1120, H = 300, top = 40, floor = H - 18;
+    const rows = depth ?? [1, 2, 5, 10].map(m => ({ movePct: m, up: { valueInToken1: m * m + 2 * m }, down: { valueInToken1: m * m + 2 * m } }));
+    const cols = [
+      ...rows.slice().reverse().map(r => ({ m: -r.movePct, v: r.down.valueInToken1, r, side: "down" })),
+      { m: 0, v: 0 },
+      ...rows.map(r => ({ m: r.movePct, v: r.up.valueInToken1, r, side: "up" })),
+    ];
+    const max = Math.max(...cols.map(c => c.v)) || 1;
+    const x = i => 40 + i * (W - 80) / (cols.length - 1);
+    const y = v => top + Math.sqrt(v / max) * (floor - top);
+    const defs = svgEl("defs", {});
+    defs.innerHTML = '<linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b5466" stop-opacity=".95"/><stop offset="1" stop-color="#0b2230" stop-opacity=".9"/></linearGradient><linearGradient id="sand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9b77a"/><stop offset="1" stop-color="#7a6239"/></linearGradient>';
+    svg.append(defs);
+    const pts = cols.map((c, i) => [x(i), y(c.v)]);
+    const bed = smooth(pts);
+    svg.append(svgEl("path", { d: `${bed} L ${W - 40} ${top} L 40 ${top} Z`, fill: "url(#water)" }));
+    svg.append(svgEl("path", { d: `${bed} L ${W - 40} ${H} L 40 ${H} Z`, fill: "url(#sand)", opacity: ".9" }));
+    svg.append(svgEl("path", { d: bed, fill: "none", stroke: "#f1d9a6", "stroke-width": 2 }));
+    svg.append(svgEl("line", { x1: 40, x2: W - 40, y1: top, y2: top, stroke: "#5fd4c4", "stroke-width": 2 }));
+    cols.forEach((c, i) => {
+      const t = svgEl("text", { x: x(i), y: top - 12, fill: c.m === 0 ? "#5fd4c4" : "#8eaab1", "font-family": "IBM Plex Mono, monospace", "font-size": 12, "text-anchor": "middle" });
+      t.textContent = c.m === 0 ? "price now" : (c.m > 0 ? "+" : "−") + Math.abs(c.m) + "%";
+      svg.append(t);
+      if (c.m === 0) return;
+      svg.append(svgEl("line", { x1: x(i), x2: x(i), y1: top, y2: y(c.v), stroke: "#e9f3f2", "stroke-opacity": .18, "stroke-dasharray": "2 4" }));
+      svg.append(svgEl("circle", { cx: x(i), cy: y(c.v), r: 5, fill: "#071722", stroke: "#f1d9a6", "stroke-width": 2 }));
+      const hit = svgEl("rect", { x: x(i) - 45, y: 0, width: 90, height: H, fill: "transparent" });
+      hit.addEventListener("mouseenter", () => {
+        const tip = $("tip"), s = c.r[c.side];
+        tip.textContent = depth
+          ? `to push the price ${c.m > 0 ? "up" : "down"} ${Math.abs(c.m)}%: pay ${num(s.pay)} ${s.token}, get ${num(s.receive)} ${s.receiveToken}${s.exhausted ? " (the pool runs dry)" : ""}`
+          : "just a sketch, the real pool shows up in a moment";
+        const box = svg.getBoundingClientRect();
+        tip.style.left = (x(i) / W * box.width) + "px"; tip.style.top = (y(c.v) / H * box.height) + "px"; tip.classList.add("on");
+      });
+      hit.addEventListener("mouseleave", () => $("tip").classList.remove("on"));
+      svg.append(hit);
+    });
+    $("profileName").textContent = depth
+      ? `Depth profile · ${pair} · the deeper the water, the more it costs to move the price that far`
+      : "Just a sketch for now · the deeper the water, the more it takes to move the price";
+  }
+
+  // ---------------- books
+  let book = null, lastRead = null, filter = "all", shown = 12;
+  async function loadBook() {
+    try {
+      const r = await fetch("/api/book"); if (!r.ok) throw new Error();
+      const { info, book: b } = await r.json(); book = b; lastRead = Date.now();
+      const o = b.outside, c = b.checks, w = b.owner;
+      const checkNet = BigInt(c.net);
+      const checkCost = checkNet < 0n ? -checkNet : 0n;
+      const spent = BigInt(o.data) + BigInt(o.claude) + BigInt(o.fees) + checkCost;
+      const kept = BigInt(o.revenue) - spent;
+      $("rev").textContent = hbar(o.revenue);
+      $("revSub").textContent = `${o.sales} report${o.sales === 1 ? "" : "s"} sold to others`;
+      $("cost").textContent = hbar(spent);
+      $("costSub").textContent = `pool data, the AI, and ${hbar(checkCost)} on a check we paid for`;
+      $("kept").textContent = hbar(kept, "+"); $("kept").style.color = kept >= 0n ? "var(--kelp)" : "var(--coral)";
+      const v = $("verdict");
+      if (o.sales === 0) v.innerHTML = '<span style="color:var(--sand)">◌</span> Nobody else has bought a report yet, so for now it lives on what we put in.';
+      else if (kept >= 0n) v.innerHTML = '<span style="color:var(--kelp)">●</span> It earns more than it spends.';
+      else v.innerHTML = '<span style="color:var(--coral)">▲</span> So far it spends more than it earns.';
+      $("balance").textContent = hbar(b.balance);
+      $("funding").textContent = hbar(b.funding);
+      $("ownNet").textContent = `${w.sales}, kept apart`;
+      $("account").textContent = b.agent; $("account").href = `${SCAN}/account/${b.agent}`;
+      $("topic").textContent = b.topic; $("topic").href = `${SCAN}/topic/${b.topic}`;
+      const offer = Object.values(info.paid)[0];
+      const price = (offer.price ?? "not selling").replace(" HBAR", " ℏ");
+      $("reportPrice").textContent = price;
+      $("curlBox").innerHTML = `<span class="c"># ask about a pool, you get back the price</span>\n<span class="p">GET</span> ${location.origin}/report?pool=0x37814edc1ae88cf27c0c346648721fb04e7e0ae7\n\n<span class="c"># pay it and you get the report</span>\n<span class="c"># that's WHBAR/SAUCE, any SaucerSwap pool works</span>`;
+      $("readAt").textContent = "Read " + new Date(b.readAt).toUTCString() + ".";
+      renderLog();
+    } catch { $("fresh").textContent = "books unavailable"; }
+  }
+
+  const SIDE = { outside: "agent", check: "paid check", owner: "our test" };
+  const WHAT = { "pool-facts": "pool data", inference: "the AI", "retry-test": "a check" };
+  function renderLog() {
+    if (!book) return;
+    const bySale = new Map(), items = [];
+    for (const e of book.entries) if (e.kind === "income") { const it = { sale: e, costs: [] }; bySale.set(e.seq, it); items.push(it); }
+    for (const e of book.entries) if (e.kind === "expense") { const it = e.forSale != null ? bySale.get(e.forSale) : null; if (it) it.costs.push(e); else items.push({ cost: e }); }
+    const at = it => Number((it.sale ?? it.cost).consensusAt);
+    items.sort((a, b) => at(b) - at(a));
+    const list = items.filter(it => filter === "all" || (it.sale ?? it.cost).side === filter);
+    const log = $("logList"); log.replaceChildren();
+    for (const it of list.slice(0, shown)) {
+      const e = it.sale ?? it.cost, side = e.side;
+      const row = el("div", "entry " + side);
+      row.append(el("div", "when", `${ago(e.at)} · #${e.seq}`));
+      const what = el("div", "what");
+      if (it.sale) what.append("Report sold to ", el("b", "mono", e.party));
+      else what.append(`${WHAT[e.what] ?? e.what} paid to `, el("b", "mono", e.party));
+      what.append(el("span", "side-tag " + side, SIDE[side]));
+      row.append(what);
+      const moves = el("div", "moves");
+      if (it.sale) {
+        const inn = el("span", "in"); inn.append("+" + hbar(e.tinybar) + " "); inn.append(txLink(e.tx, "tx")); moves.append(inn);
+        let net = BigInt(e.tinybar);
+        for (const c of it.costs.sort((a, b) => a.seq - b.seq)) {
+          net -= BigInt(c.tinybar);
+          const s = el("span", "out"); s.append(`−${hbar(c.tinybar)} ${WHAT[c.what] ?? c.what} `); s.append(txLink(c.tx, "tx")); if (c.note) s.title = c.note; moves.append(s);
+        }
+        moves.append(el("span", "net", "= " + hbar(net, "+") + " kept"));
+      } else {
+        const s = el("span", "out"); s.append(`−${hbar(e.tinybar)} `); s.append(txLink(e.tx, "tx")); if (e.note) s.title = e.note; moves.append(s);
+      }
+      row.append(moves);
+      log.append(row);
+    }
+    if (list.length === 0) log.append(el("div", "entry", "Nothing here yet."));
+    $("moreBtn").hidden = list.length <= shown;
+  }
+  document.querySelectorAll(".chip[data-f]").forEach(b => b.addEventListener("click", () => {
+    filter = b.dataset.f; shown = 12;
+    document.querySelectorAll(".chip[data-f]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    renderLog();
+  }));
+  $("moreBtn").addEventListener("click", () => { shown += 12; renderLog(); });
+
+  // ---------------- the guardian
+  const RULE = {
+    "above-approval-threshold": "bigger than it may do alone",
+    "removal": "taking liquidity out",
+    "max-per-action": "too big for one move",
+    "max-per-day": "over its daily limit",
+    "max-share-in-pool": "too much of the funds in the pool",
+    "range-width": "range too narrow or too wide",
+    "not-enough-funds": "not enough funds",
+    "unknown-position": "not one of its positions",
+    "non-positive-size": "nothing to add",
+  };
+  let calls = [], callFilter = "all", callsShown = 8, approvalsTopic = null;
+  const kindOf = d => d.error ? "failed" : d.tx ? "acted" : d.verdict === "needs-approval" ? "waiting" : d.verdict === "blocked" ? "blocked" : "hold";
+  function renderCalls() {
+    const answered = new Set(calls.filter(d => d.approves != null).map(d => d.approves));
+    const list = calls.filter(d => callFilter === "all" || kindOf(d) === callFilter);
+    const box = $("callList"); box.replaceChildren();
+    for (const d of list.slice(0, callsShown)) {
+      const k = kindOf(d), row = el("div", "entry " + k);
+      row.append(el("div", "when", `${ago(d.at)} · call #${d.seq}`));
+      const what = el("div", "what");
+      const title = d.kind === "approved-execution" ? `The team said yes to call #${d.approves}`
+        : d.action === "add" ? `Add ${num(d.valueHbar)} ℏ of liquidity around the price, ±${num(d.widthPct)}%`
+        : d.action === "remove" ? `Take out position #${d.positionId}` : "Leave the pool alone";
+      what.append(el("b", null, title));
+      const label = { acted: "done", waiting: answered.has(d.seq) ? "answered" : "waiting for the team", blocked: "stopped: " + (RULE[d.rule] ?? d.rule), failed: "tried, didn't go through", hold: "just watching" }[k];
+      what.append(el("span", "status " + k, label));
+      row.append(what);
+      if (d.reason) row.append(el("p", "why", d.reason));
+      const line = el("div", "moves");
+      if (d.facts) line.append(el("span", null, `a 1% move took ${num(d.facts.up1Pct)} ℏ · biggest swing ${num((d.facts.largestMoveBps ?? 0) / 100)}% · ${d.facts.swaps} trades in a day`));
+      if (d.tx) line.append(txLink(d.tx, "see the transaction"));
+      if (d.error) line.append(el("span", "out", d.error.slice(0, 120)));
+      row.append(line);
+      if (k === "waiting" && !answered.has(d.seq)) row.append(el("div", "hint", `the team can say yes with: scripts/approve.ts ${d.seq}`));
+      box.append(row);
+    }
+    if (list.length === 0) box.append(el("div", "entry", "Nothing here yet."));
+    $("moreCalls").hidden = list.length <= callsShown;
+  }
+  document.querySelectorAll(".chip[data-c]").forEach(b => b.addEventListener("click", () => {
+    callFilter = b.dataset.c; callsShown = 8;
+    document.querySelectorAll(".chip[data-c]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    renderCalls();
+  }));
+  $("moreCalls").addEventListener("click", () => { callsShown += 8; renderCalls(); });
+
+  async function loadGuardian() {
+    try {
+      const r = await fetch("/api/guardian"); if (!r.ok) throw new Error();
+      const g = await r.json(), f = g.pool;
+      drawProfile(f.depth, `${f.token1.symbol} / HBAR`);
+      $("profileName").textContent = `Our demo pool, ${f.token1.symbol} / HBAR, right now · the deeper the water, the more it takes to move the price that far`;
+      const pl = $("poolLine"); pl.replaceChildren("demo pool ");
+      const pa = el("a", "mono", short(f.pool.address)); pa.href = `${SCAN}/contract/${f.pool.contractId}`; pa.target = "_blank"; pa.rel = "noopener"; pl.append(pa);
+      pl.append(` on SaucerSwap · ${f.window.swaps} trades in the last day`);
+      $("callsIntro").textContent = `Every ${g.intervalMin} minutes it looks at the pool and picks one thing: add liquidity, take some out, or leave it alone. Here's what it chose and why, read straight from its log on Hedera (topic ${g.decisionsTopic}).`;
+      calls = g.decisions; approvalsTopic = g.approvalsTopic; renderCalls();
+    } catch { drawProfile(null); }
+  }
+
+  setInterval(() => { if (lastRead) $("fresh").innerHTML = `<span class="pulse"></span>updated ${Math.round((Date.now() - lastRead) / 1000)}s ago`; }, 1000);
+  drawProfile(null); loadBook(); loadGuardian();
+  setInterval(loadBook, 30000); setInterval(loadGuardian, 60000);
+  window.addEventListener("resize", () => $("tip").classList.remove("on"));
 </script>
 </body>
 </html>

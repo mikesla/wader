@@ -1,19 +1,19 @@
 // The agent's paid service: one report per x402 payment in HBAR.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import express from "express";
 import { paymentMiddleware, x402ResourceServer } from "@x402/express";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import { ExactHederaScheme } from "@x402/hedera/exact/server";
 import { loadBook } from "./book.ts";
-import { HBAR_ASSET, NETWORK, formatHbar, serverConfig } from "./config.ts";
+import { HBAR_ASSET, NETWORK, formatHbar, serverConfig, v4Config } from "./config.ts";
 import { payForInference, type Usage } from "./inference.ts";
 import { factsBuyer } from "./inputs.ts";
 import { agentClient, recordEntry, type Entry } from "./ledger.ts";
-import { accountBalance } from "./mirror.ts";
+import { accountBalance, readTopic } from "./mirror.ts";
 import { decide, type Limits, type Stance } from "./policy.ts";
-import { DEFAULT_POOL, NotAPoolError } from "./pool.ts";
+import { DEFAULT_POOL, NotAPoolError, readPool } from "./pool.ts";
 import { ReportFailedError, buildReport } from "./report.ts";
 import { oncePerPayment } from "./replay.ts";
 
@@ -111,6 +111,10 @@ async function info() {
         price: stance.price === null ? null : formatHbar(stance.price),
         what: "Health report on a thin SaucerSwap V2 pool (Hedera testnet) for the project behind it: depth by price move, 24-hour trading, liquidity provider yield, and a commentary",
         defaultPool: DEFAULT_POOL,
+        // Uniswap v4 pools that use the PoolPassport hook can be named by their 32-byte pool id.
+        uniswapV4: v4Config()
+          ? { network: v4Config()!.network, passport: v4Config()!.passport, pool: "0x<64 hex pool id>" }
+          : null,
         // How a lost response is handled, for buyers that retry.
         retries:
           "Retry-safe: the same paying account requesting the same URL within 10 minutes, or the same payment sent again within an hour, gets the first report back and is not charged again.",
@@ -128,6 +132,68 @@ app.get("/buy.mjs", (req, res) => {
 // An example agent that hires this one, as a starting point for integrations.
 app.get("/liquidity-assistant.ts", (_req, res) => {
   res.type("text/plain").sendFile("liquidity-assistant.ts", { root: new URL("../examples", import.meta.url).pathname });
+});
+
+// The latest report sold, shown on the page as a sample. Kept on disk when a
+// state directory is set, so a restart does not empty the page.
+const STATE_DIR = process.env.STATE_DIR;
+const LAST_REPORT_FILE = STATE_DIR ? `${STATE_DIR}/last-report.json` : null;
+let lastReport: { at: string; report: unknown } | null = null;
+if (LAST_REPORT_FILE && existsSync(LAST_REPORT_FILE)) {
+  try {
+    lastReport = JSON.parse(readFileSync(LAST_REPORT_FILE, "utf8"));
+  } catch (error) {
+    console.error("could not read the saved report:", error);
+  }
+}
+function saveLastReport(report: unknown): void {
+  lastReport = { at: new Date().toISOString(), report };
+  if (LAST_REPORT_FILE) {
+    try {
+      writeFileSync(LAST_REPORT_FILE, JSON.stringify(lastReport));
+    } catch (error) {
+      console.error("could not save the report:", error);
+    }
+  }
+}
+app.get("/api/latest-report", (_req, res) => {
+  if (!lastReport) {
+    res.status(404).json({ error: "No report sold since the service started." });
+    return;
+  }
+  res.json(lastReport);
+});
+
+// The liquidity guardian, as the page shows it: the project pool right now and the
+// latest decisions from its HCS log. Cached briefly; everything here is public on chain.
+let guardianCache: { at: number; body: unknown } | null = null;
+app.get("/api/guardian", async (_req, res) => {
+  const pool = process.env.PROJECT_POOL;
+  const topic = process.env.DECISIONS_TOPIC_ID;
+  if (!pool || !topic) {
+    res.status(404).json({ error: "The guardian is not set up on this service." });
+    return;
+  }
+  try {
+    if (!guardianCache || Date.now() - guardianCache.at > 60_000) {
+      const [facts, decisions] = await Promise.all([readPool(pool), readTopic<Record<string, unknown>>(topic, true, 40)]);
+      guardianCache = {
+        at: Date.now(),
+        body: {
+          pool: facts,
+          decisions,
+          decisionsTopic: topic,
+          approvalsTopic: process.env.APPROVALS_TOPIC_ID ?? null,
+          wadeToken: process.env.WADE_TOKEN_ID ?? null,
+          intervalMin: Number(process.env.GUARDIAN_INTERVAL_MIN ?? 15),
+        },
+      };
+    }
+    res.json(guardianCache.body);
+  } catch (error) {
+    console.error("guardian view failed:", error);
+    res.status(503).json({ error: "Could not read the pool or the decision log right now." });
+  }
 });
 
 // The page for people; the same data for programs under /api.
@@ -202,6 +268,7 @@ app.get("/report", async (req, res) => {
   try {
     const { report, input, usage } = await buildReport(claude, config.reportModel, buyFacts, pool, config.agentId);
     recordInput(input);
+    saveLastReport(report);
     res.json(report);
     settleInference(usage);
   } catch (error) {

@@ -5,10 +5,11 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { Usage } from "./inference.ts";
 import type { FactsBuyer, Purchase } from "./inputs.ts";
 import type { PoolFacts } from "./pool.ts";
+import type { V4PoolFacts } from "./v4pool.ts";
 
 export type Report = {
   kind: "pool-health-report";
-  facts: PoolFacts;
+  facts: PoolFacts | V4PoolFacts;
   commentary: string;
   commentaryBy: string;
   verify: string;
@@ -27,6 +28,8 @@ What the facts mean:
 - "health.turnoverPct" and "health.feeYieldPct" are the window's volume and fees as a percentage of everything the pool holds. The fee yield is what liquidity providers earned in this window; do not annualize it.
 - Fees are charged on the token a trader pays in, so fees0 and fees1 follow from paidIn0 and paidIn1, not from the two-way volume.
 
+Facts with source.kind "uniswap-v4-pool-passport" come from a Uniswap v4 pool whose own hook, PoolPassport, records every trade; nobody can edit them, the project included. Say so once, since it is why the numbers can be trusted. These facts have no depth table: describe price impact from "window.largestMoveBps" and the hourly series, and from "now.activeReserves0/1", which count only the liquidity active at the current price. "health" ratios are relative to that active liquidity.
+
 Rules that keep the report trustworthy:
 - Use only the facts in the JSON. Do not bring in outside knowledge about the tokens, the exchange or the market, and do not guess at causes.
 - Every number you mention must appear in the facts or follow from them by simple arithmetic.
@@ -34,12 +37,12 @@ Rules that keep the report trustworthy:
 - This pool lives on a test network. Its tokens have no real value; say so once if you mention value.
 - If the window has no swaps, or "truncated" or "depthTruncated" is true, say that plainly and draw no conclusions the data cannot carry.
 
-Write 110 to 170 words of plain prose in English. No headings, no lists, no markdown.`;
+Write 110 to 170 words in English, the way you would explain it to the team in a chat: plain everyday words, short sentences, rounded numbers, no field names, no jargon. No headings, no lists, no markdown.`;
 
 export async function commentOn(
   client: Anthropic,
   model: string,
-  facts: PoolFacts,
+  facts: PoolFacts | V4PoolFacts,
 ): Promise<{ text: string; usage: Usage }> {
   const response = await client.messages.create({
     model,
@@ -81,7 +84,7 @@ export async function buildReport(
     facts,
     commentary,
     commentaryBy: model,
-    verify: `Every number under "facts" comes from ${facts.source.mirror}: contract calls to ${facts.pool.address} (state, liquidity by tick, token balances) and its Swap logs at facts.source.logsQuery.`,
+    verify: howToVerify(facts),
     soldBy,
   };
   return { report, input: paid, usage };
@@ -94,4 +97,16 @@ export class ReportFailedError extends Error {
     super(message, options);
     this.input = input;
   }
+}
+
+function isV4(facts: PoolFacts | V4PoolFacts): facts is V4PoolFacts {
+  return "kind" in facts.source && facts.source.kind === "uniswap-v4-pool-passport";
+}
+
+function howToVerify(facts: PoolFacts | V4PoolFacts): string {
+  if (isV4(facts)) {
+    const s = facts.source;
+    return `Every number under "facts" comes from the PoolPassport hook at ${s.passport} on chain ${s.chainId}, read at block ${s.blockNumber}: ${s.calls.join(", ")}.`;
+  }
+  return `Every number under "facts" comes from ${facts.source.mirror}: contract calls to ${facts.pool.address} (state, liquidity by tick, token balances) and its Swap logs at facts.source.logsQuery.`;
 }

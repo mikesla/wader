@@ -72,3 +72,24 @@ export async function feesPaidBy(accountId: string): Promise<bigint> {
   }
   return total;
 }
+
+export type TopicMessage<T> = T & { seq: number; consensusAt: string };
+
+// All JSON messages of an HCS topic, oldest first. Anything that is not JSON is skipped.
+export async function readTopic<T>(topic: string, newestFirst = false, limit = 1000): Promise<TopicMessage<T>[]> {
+  const out: TopicMessage<T>[] = [];
+  let path: string | null = `/api/v1/topics/${topic}/messages?limit=100&order=${newestFirst ? "desc" : "asc"}`;
+  while (path && out.length < limit) {
+    const page: { messages: { sequence_number: number; consensus_timestamp: string; message: string }[]; links?: { next?: string | null } } =
+      await getJson(path);
+    for (const m of page.messages) {
+      try {
+        out.push({ ...(JSON.parse(Buffer.from(m.message, "base64").toString("utf8")) as T), seq: m.sequence_number, consensusAt: m.consensus_timestamp });
+      } catch {
+        // not JSON
+      }
+    }
+    path = page.links?.next ?? null;
+  }
+  return out.slice(0, limit);
+}
