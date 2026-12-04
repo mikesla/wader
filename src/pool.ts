@@ -3,6 +3,7 @@
 // ratios a small project needs to judge a thin pool. Numbers only: no opinions
 // are formed here.
 
+import { liquidityStatus, type LiquidityStatus } from "./liquidity.ts";
 import { decodeEventLog, formatUnits, parseAbi, toEventSelector, type Hex } from "viem";
 import { depthDown, depthUp, median, ticksForMove, type DepthState, type TickNet } from "./depth.ts";
 import { MIRROR_URL, contractCall, contractId, contractLogs } from "./mirror.ts";
@@ -60,6 +61,8 @@ export type PoolFacts = {
   depthTruncated: boolean;
   // Scam check of both tokens: copied symbols, issuer powers, transfer fees, age.
   tokenCheck: PoolCheck;
+  // Traffic light for liquidity pulled out, from the pool's Mint and Burn events (see liquidity.ts).
+  liquidityStatus: LiquidityStatus;
   window: {
     hours: number;
     from: string;
@@ -245,11 +248,13 @@ export async function readPool(address: string, hours = 24): Promise<PoolFacts> 
   });
 
   const L = liquidity as bigint;
-  const [balance0, balance1, tickData, tokenCheck] = await Promise.all([
+  const tradesLastDay = swaps.filter(sw => Number(sw.timestamp) > toSec - 86_400).length;
+  const [balance0, balance1, tickData, tokenCheck, liquidityState] = await Promise.all([
     contractCall(token0.address, erc20Abi, "balanceOf", [pool]),
     contractCall(token1.address, erc20Abi, "balanceOf", [pool]),
     readTicks(pool, Number(tick), Number(spacing)),
     checkTokens([token0.address, token1.address]),
+    liquidityStatus(pool, Number(tick), L, tradesLastDay),
   ]);
   const reserves0 = Number(formatUnits(balance0 as bigint, token0.decimals));
   const reserves1 = Number(formatUnits(balance1 as bigint, token1.decimals));
@@ -301,6 +306,7 @@ export async function readPool(address: string, hours = 24): Promise<PoolFacts> 
     depth,
     depthTruncated: tickData.truncated,
     tokenCheck,
+    liquidityStatus: liquidityState,
     health: {
       tvlInToken1: sig(tvl),
       turnoverPct: tvl > 0 ? sig((inToken1(stats.paidIn0, stats.paidIn1) / tvl) * 100) : 0,

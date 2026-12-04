@@ -30,7 +30,7 @@ What the facts mean:
 
 Facts with source.kind "uniswap-v4-pool-passport" come from a Uniswap v4 pool whose own hook, PoolPassport, records every trade; nobody can edit them, the project included. Say so once, since it is why the numbers can be trusted. These facts have no depth table: describe price impact from "window.largestMoveBps" and the hourly series, and from "now.activeReserves0/1", which count only the liquidity active at the current price. "health" ratios are relative to that active liquidity.
 
-If "tokenCheck.verdict" is "danger" or "caution", start with that, in plain words: which token, and what the issuer can do or what it pretends to be. A danger flag matters more than anything about depth. For a Uniswap v4 pool, "status" is the hook's own traffic light (a sudden pull or slow drain of liquidity, a new or quiet pool): if it is "danger" or "watch", say so first too, with its reason.
+If "tokenCheck.verdict" is "danger" or "caution", start with that, in plain words: which token, and what the issuer can do or what it pretends to be. A danger flag matters more than anything about depth. For a SaucerSwap pool, "liquidityStatus" is the same traffic light, worked out from the pool's own Mint and Burn events; treat it the same way. For a Uniswap v4 pool, "status" is the hook's own traffic light (a sudden pull or slow drain of liquidity, a new or quiet pool): if it is "danger" or "watch", say so first too, with its reason.
 
 Rules that keep the report trustworthy:
 - Use only the facts in the JSON. Do not bring in outside knowledge about the tokens, the exchange or the market, and do not guess at causes.

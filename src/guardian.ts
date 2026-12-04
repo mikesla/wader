@@ -11,6 +11,7 @@ import { Client, PrivateKey, TopicMessageSubmitTransaction } from "@hiero-ledger
 import type { Hex } from "viem";
 import { payForInference, type Usage } from "./inference.ts";
 import { factsBuyer } from "./inputs.ts";
+import { BURN_TOPIC } from "./liquidity.ts";
 import { judge, protectFromScam, type Limits, type Proposal, type Treasury, type Verdict } from "./guardrails.ts";
 import { recordEntry } from "./ledger.ts";
 import { MIRROR_URL, accountBalance, contractLogs, getJson, readTopic, type TopicMessage } from "./mirror.ts";
@@ -76,7 +77,7 @@ type DecisionLog = {
   rule?: string;
   detail?: string;
   reason: string;
-  facts?: { price: number; up1Pct: number; down1Pct: number; largestMoveBps: number | null; swaps: number };
+  facts?: { price: number; up1Pct: number; down1Pct: number; largestMoveBps: number | null; swaps: number; light?: string };
   tx?: string;
   approves?: number;
   error?: string;
@@ -169,6 +170,7 @@ How to judge:
 - Positions far out of range earn nothing and support nothing.
 - Stay inside the limits you are given; anything outside them is refused by code anyway. Above the approval threshold the owner must approve, so only go there when the case is strong.
 - With no trades in the window there is little evidence: prefer small steps or holding.
+- "liquidityLight" says whether someone has been pulling liquidity out of the pool in the last hour or day. "danger" can mean a rug pull is under way: say so, and don't push money in; code makes any add wait for the owner then. "watch" is worth a mention.
 - "scamCheck" says what the public token records show. If a token is flagged as dangerous, code will refuse any add anyway; say so plainly and hold. Warnings (a new token, issuer powers) are worth a mention but not a reason to stop on their own.
 
 Use only the numbers given. Explain the call in two or three short sentences, the way you would tell the team in a chat: plain everyday words, round the numbers, and never mention field names like largestMoveBps or depth tables.`;
@@ -204,6 +206,7 @@ function summary(f: PoolFacts, s: Snapshot) {
     },
     health: f.health,
     scamCheck: f.tokenCheck,
+    liquidityLight: f.liquidityStatus,
     treasury: {
       freeHbarValue: Number(s.treasury.freeValue) / 1e8,
       inPoolHbarValue: Number(s.treasury.inPoolValue) / 1e8,
@@ -318,6 +321,7 @@ function factsOf(f: PoolFacts): DecisionLog["facts"] {
     down1Pct: one ? one.down.valueInToken1 / f.now.price : 0,
     largestMoveBps: f.window.largestMoveBps,
     swaps: f.window.swaps,
+    light: f.liquidityStatus ? `${f.liquidityStatus.level}: ${f.liquidityStatus.why}` : undefined,
   };
 }
 
@@ -338,7 +342,7 @@ export async function cycle(): Promise<void> {
         ? { action: "add", valueTinybar: BigInt(Math.round((pending.valueHbar ?? 0) * 1e8)), widthPct: pending.widthPct ?? 10, reason: pending.reason }
         : { action: "remove", positionId: BigInt(pending.positionId ?? "0"), reason: pending.reason };
     // The approval lifts the approval rule only: every hard limit is checked again now.
-    const verdict = judge(proposal, s.treasury, { ...limits, approvalAbove: limits.maxPerAction }, (await readPool(config.pool)).tokenCheck.verdict);
+    const verdict = judge(proposal, s.treasury, { ...limits, approvalAbove: limits.maxPerAction }, (await readPool(config.pool)).tokenCheck.verdict, "ok");
     const log: DecisionLog = { v: 1, kind: "approved-execution", at: new Date().toISOString(), action: pending.action, valueHbar: pending.valueHbar, widthPct: pending.widthPct, positionId: pending.positionId, verdict: verdict.verdict, reason: `Approved by the owner (decision #${pending.seq}).`, approves: pending.seq };
     if (verdict.verdict === "blocked") Object.assign(log, { rule: verdict.rule, detail: verdict.detail });
     else {
@@ -360,7 +364,8 @@ export async function cycle(): Promise<void> {
   const risk = pool.tokenCheck?.verdict ?? "looks-fine";
   const dangers = (pool.tokenCheck?.tokens ?? []).flatMap(t => t.flags.filter(f => f.level === "danger").map(f => `${t.symbol} ${f.text}`));
   const proposal = protectFromScam(decided.proposal, risk, s.positions, dangers.join("; "));
-  const verdict = judge(proposal, s.treasury, limits, risk);
+  const light = pool.liquidityStatus?.level ?? "ok";
+  const verdict = judge(proposal, s.treasury, limits, risk, light);
   const log: DecisionLog = {
     v: 1,
     kind: "decision",
@@ -394,6 +399,8 @@ export async function reasonToWake(): Promise<string | null> {
   const now = Math.floor(Date.now() / 1000);
   const { logs } = await contractLogs(config.pool, SWAP_TOPIC, since, now, 1);
   if (logs.length > 0) return "new trades in the pool";
+  const burns = await contractLogs(config.pool, BURN_TOPIC, since, now, 1);
+  if (burns.logs.length > 0) return "someone took liquidity out of the pool";
   // An issuer can change a token after we checked it: new keys, new fees, a pause.
   for (const token of [SAUCER.whbarToken, config.wade]) {
     const t = await getJson<{ symbol: string; modified_timestamp: string }>(`/api/v1/tokens/${token}`);

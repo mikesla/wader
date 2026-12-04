@@ -57,7 +57,10 @@ export function protectFromScam(
   };
 }
 
-export function judge(p: Proposal, t: Treasury, limits: Limits, risk: TokenRisk = "looks-fine"): Verdict {
+// The pool's liquidity traffic light (see liquidity.ts and the hook's health()).
+export type PoolLight = "ok" | "watch" | "danger";
+
+export function judge(p: Proposal, t: Treasury, limits: Limits, risk: TokenRisk = "looks-fine", light: PoolLight = "ok"): Verdict {
   if (p.action === "hold") return { verdict: "hold" };
 
   if (p.action === "remove") {
@@ -104,5 +107,8 @@ export function judge(p: Proposal, t: Treasury, limits: Limits, risk: TokenRisk 
     };
   }
   if (p.valueTinybar > limits.approvalAbove) return { verdict: "needs-approval", rule: "above-approval-threshold" };
+  // Someone is pulling liquidity out fast: maybe a rug pull. Putting the project's money in
+  // then is a call for a person, whatever its size.
+  if (light === "danger") return { verdict: "needs-approval", rule: "liquidity-pulled" };
   return { verdict: "execute" };
 }

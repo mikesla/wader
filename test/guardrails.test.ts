@@ -76,3 +76,10 @@ test("no danger, or nothing in the pool: the proposal stays as it was", () => {
   assert.equal(protectFromScam(proposed, "caution", [{ id: 7n, valueTinybar: H }], ""), proposed);
   assert.equal(protectFromScam(proposed, "danger", [], ""), proposed);
 });
+
+test("while liquidity is being pulled out, even a small add waits for the owner", () => {
+  assert.deepEqual(judge(add(2n * H), treasury, limits, "looks-fine", "danger"), { verdict: "needs-approval", rule: "liquidity-pulled" });
+  assert.deepEqual(judge(add(2n * H), treasury, limits, "looks-fine", "watch"), { verdict: "execute" });
+  // Hard limits still come first.
+  assert.equal(judge(add(20n * H), treasury, limits, "looks-fine", "danger").verdict, "blocked");
+});

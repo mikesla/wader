@@ -216,7 +216,7 @@
   <section class="band" id="rules">
     <div class="band-head">
       <div><div class="kicker">ITS RULES</div><h2>What it can do<br>on its own.</h2></div>
-      <p>The AI suggests, but these limits are plain code, so no matter what it says it can't go past them. When it wants more, it posts a request and waits. The team says yes with one message on Hedera that only their key can send.</p>
+      <p>The AI suggests, but these limits are plain code, so no matter what it says it can't go past them. When it wants more, it posts a request and waits. The team says yes with one message on Hedera that only their key can send. It also keeps watch: if a token's issuer changes the rules after the fact, it asks to take the money out, and if someone starts pulling liquidity out of the pool, it won't add anything without the team.</p>
     </div>
     <div class="voyage">
       <div class="leg"><div class="dot">1</div><h3>Look</h3><p>It buys fresh numbers about the pool from a data service and pays for them itself: how much it takes to move the price, the last day's trades, what liquidity providers earn.</p></div>
@@ -475,6 +475,7 @@
     "unknown-position": "not one of its positions",
     "non-positive-size": "nothing to add",
     "token-risk": "a token looks like a scam",
+    "liquidity-pulled": "someone is pulling liquidity out",
   };
   let calls = [], callFilter = "all", callsShown = 8, approvalsTopic = null;
   const kindOf = d => d.error ? "failed" : d.tx ? "acted" : d.verdict === "needs-approval" ? "waiting" : d.verdict === "blocked" ? "blocked" : "hold";
@@ -521,6 +522,10 @@
       const pl = $("poolLine"); pl.replaceChildren("demo pool ");
       const pa = el("a", "mono", short(f.pool.address)); pa.href = `${SCAN}/contract/${f.pool.contractId}`; pa.target = "_blank"; pa.rel = "noopener"; pl.append(pa);
       pl.append(` on SaucerSwap · ${f.window.swaps} trades in the last day`);
+      if (f.liquidityStatus) {
+        const ls = f.liquidityStatus, color = { ok: "var(--kelp)", watch: "var(--sand)", danger: "var(--coral)" }[ls.level];
+        const light = el("span", null, ` · liquidity ${ls.level}: ${ls.why}`); light.style.color = color; pl.append(light);
+      }
       $("callsIntro").textContent = `It wakes up when someone trades in the pool (it checks every ${g.pollMin} minutes, for free) and picks one thing: add liquidity, take some out, or leave it alone. Here's what it chose and why, read straight from its log on Hedera (topic ${g.decisionsTopic}).`;
       calls = g.decisions.filter(d => d.kind !== "name-check"); approvalsTopic = g.approvalsTopic; renderCalls();
       renderChecks(g.decisions.filter(d => d.kind === "name-check"));
