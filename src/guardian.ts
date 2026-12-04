@@ -14,7 +14,7 @@ import { factsBuyer } from "./inputs.ts";
 import { judge, type Limits, type Proposal, type Treasury, type Verdict } from "./guardrails.ts";
 import { recordEntry } from "./ledger.ts";
 import { MIRROR_URL, accountBalance, contractLogs, getJson, readTopic, type TopicMessage } from "./mirror.ts";
-import { SWAP_TOPIC, type PoolFacts } from "./pool.ts";
+import { SWAP_TOPIC, readPool, type PoolFacts } from "./pool.ts";
 import { SAUCER, amountsFor, amountsForValue, mint, poolState, position, withdraw, wrapHbar } from "./saucer.ts";
 
 const H = 100_000_000n;
@@ -169,6 +169,7 @@ How to judge:
 - Positions far out of range earn nothing and support nothing.
 - Stay inside the limits you are given; anything outside them is refused by code anyway. Above the approval threshold the owner must approve, so only go there when the case is strong.
 - With no trades in the window there is little evidence: prefer small steps or holding.
+- "scamCheck" says what the public token records show. If a token is flagged as dangerous, code will refuse any add anyway; say so plainly and hold. Warnings (a new token, issuer powers) are worth a mention but not a reason to stop on their own.
 
 Use only the numbers given. Explain the call in two or three short sentences, the way you would tell the team in a chat: plain everyday words, round the numbers, and never mention field names like largestMoveBps or depth tables.`;
 
@@ -202,6 +203,7 @@ function summary(f: PoolFacts, s: Snapshot) {
       changePct: f.window.changePct,
     },
     health: f.health,
+    scamCheck: f.tokenCheck,
     treasury: {
       freeHbarValue: Number(s.treasury.freeValue) / 1e8,
       inPoolHbarValue: Number(s.treasury.inPoolValue) / 1e8,
@@ -336,7 +338,7 @@ export async function cycle(): Promise<void> {
         ? { action: "add", valueTinybar: BigInt(Math.round((pending.valueHbar ?? 0) * 1e8)), widthPct: pending.widthPct ?? 10, reason: pending.reason }
         : { action: "remove", positionId: BigInt(pending.positionId ?? "0"), reason: pending.reason };
     // The approval lifts the approval rule only: every hard limit is checked again now.
-    const verdict = judge(proposal, s.treasury, { ...limits, approvalAbove: limits.maxPerAction });
+    const verdict = judge(proposal, s.treasury, { ...limits, approvalAbove: limits.maxPerAction }, (await readPool(config.pool)).tokenCheck.verdict);
     const log: DecisionLog = { v: 1, kind: "approved-execution", at: new Date().toISOString(), action: pending.action, valueHbar: pending.valueHbar, widthPct: pending.widthPct, positionId: pending.positionId, verdict: verdict.verdict, reason: `Approved by the owner (decision #${pending.seq}).`, approves: pending.seq };
     if (verdict.verdict === "blocked") Object.assign(log, { rule: verdict.rule, detail: verdict.detail });
     else {
@@ -354,7 +356,7 @@ export async function cycle(): Promise<void> {
   const pool = facts as PoolFacts;
   const s = await snapshot(await readTopic<DecisionLog>(config.decisionsTopic));
   const { proposal, usage } = await decide(pool, s);
-  const verdict = judge(proposal, s.treasury, limits);
+  const verdict = judge(proposal, s.treasury, limits, pool.tokenCheck?.verdict);
   const log: DecisionLog = {
     v: 1,
     kind: "decision",

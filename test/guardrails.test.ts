@@ -43,6 +43,15 @@ test("hard limits block, whatever the model says", () => {
   assert.equal((judge(add(0n), treasury, limits) as { rule: string }).rule, "non-positive-size");
 });
 
+test("no adds into a pool whose token the scam check calls dangerous", () => {
+  assert.equal((judge(add(3n * H), treasury, limits, "danger") as { rule: string }).rule, "token-risk");
+  assert.deepEqual(judge(add(3n * H), treasury, limits, "caution"), { verdict: "execute" }, "a warning alone does not block");
+  assert.deepEqual(judge({ action: "remove", positionId: 7n, reason: "r" }, treasury, limits, "danger"), {
+    verdict: "needs-approval",
+    rule: "removal",
+  }, "getting out stays possible");
+});
+
 test("removing a position always needs the owner, and only for positions the agent holds", () => {
   assert.deepEqual(judge({ action: "remove", positionId: 7n, reason: "r" }, treasury, limits), {
     verdict: "needs-approval",

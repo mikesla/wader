@@ -9,7 +9,7 @@ import { decodeFunctionResult, encodeFunctionData, parseAbi } from "viem";
 import { execute } from "../src/saucer.ts";
 
 const REGISTRY = "0.0.7919997"; // 0x8004A818BFB912233c491871b3d84c89A494BD9e on Hedera testnet
-const AGENT_URI = "https://134.209.89.233.sslip.io/.well-known/agent-registration.json";
+const AGENT_URI = "https://wader.live/.well-known/agent-registration.json";
 const abi = parseAbi(["function register(string agentURI) returns (uint256 agentId)"]);
 
 if (process.env.ERC8004_AGENT_ID) throw new Error(`already registered as agent ${process.env.ERC8004_AGENT_ID}`);

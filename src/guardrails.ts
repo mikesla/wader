@@ -34,7 +34,10 @@ export type Verdict =
   | { verdict: "needs-approval"; rule: string }
   | { verdict: "blocked"; rule: string; detail: string };
 
-export function judge(p: Proposal, t: Treasury, limits: Limits): Verdict {
+// What the scam check said about the pool's tokens (see tokencheck.ts).
+export type TokenRisk = "looks-fine" | "caution" | "danger";
+
+export function judge(p: Proposal, t: Treasury, limits: Limits, risk: TokenRisk = "looks-fine"): Verdict {
   if (p.action === "hold") return { verdict: "hold" };
 
   if (p.action === "remove") {
@@ -46,6 +49,11 @@ export function judge(p: Proposal, t: Treasury, limits: Limits): Verdict {
   }
 
   if (p.valueTinybar <= 0n) return { verdict: "blocked", rule: "non-positive-size", detail: "nothing to add" };
+  // Never put the project's money next to a token that copies a known one or that its issuer
+  // can take back. Taking liquidity out is still possible (with the owner's yes, above).
+  if (risk === "danger") {
+    return { verdict: "blocked", rule: "token-risk", detail: "the scam check flagged one of the pool's tokens as dangerous" };
+  }
   if (p.widthPct < limits.minWidthPct || p.widthPct > limits.maxWidthPct) {
     return {
       verdict: "blocked",

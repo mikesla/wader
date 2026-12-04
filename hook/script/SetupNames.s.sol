@@ -16,7 +16,7 @@ import {WaderResolver} from "../src/WaderResolver.sol";
 ///   PASSPORT=0x... POOL_ID=0x... forge script script/SetupNames.s.sol \
 ///     --rpc-url <sepolia> --account <keystore> --sender <address> --broadcast
 contract SetupNames is Script {
-    string constant SITE = "https://134.209.89.233.sslip.io/";
+    string constant SITE = "https://wader.live/";
     address constant AGENT_EVM = 0x274A26f6916DCa77FA92085bEE12655b7e3CF169;
 
     function node(bytes32 parent, string memory label) internal pure returns (bytes32) {

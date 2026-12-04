@@ -15,7 +15,7 @@ import { PrivateKey, createClientHederaSigner } from "@x402/hedera";
 import { ExactHederaScheme } from "@x402/hedera/exact/client";
 
 const NETWORK = "hedera:testnet";
-const WADER_URL = process.env.WADER_URL ?? "https://134.209.89.233.sslip.io";
+const WADER_URL = process.env.WADER_URL ?? "https://wader.live";
 const MODEL = process.env.ASSISTANT_MODEL ?? "claude-haiku-5-5";
 // Most the assistant may spend in one run, and on one report (tinybars).
 const BUDGET = BigInt(process.env.BUDGET_TINYBAR ?? 150_000_000);
