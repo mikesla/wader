@@ -13,23 +13,47 @@ import {BalanceDelta, BalanceDeltaLibrary} from "@uniswap/v4-core/src/types/Bala
 import {BeforeSwapDelta} from "@uniswap/v4-core/src/types/BeforeSwapDelta.sol";
 import {ModifyLiquidityParams, SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
 
+/// A subregistry of ENSv2 that the hook may register names in.
+interface INameRegistry {
+    function register(string calldata label, address owner, address registry, address resolver, uint256 roleBitmap, uint64 expiry)
+        external
+        returns (uint256);
+}
+
 /// @title PoolPassport
 /// @notice A Uniswap v4 hook that keeps a public health record of the pools that use it:
 /// trades, volume, fees and price moves, hour by hour, plus liquidity changes.
 /// It only counts. It never changes a fee, a price or a balance, and never rejects anything,
 /// so a small project can show the state of its pool with numbers nobody, the project included,
 /// can edit.
+/// @notice When naming is set up, every new pool also gets an ENS name at creation, such as
+/// wade-dusd-3f34f159.pools.wader.eth, owned by the pool's creator and answered by a resolver
+/// that reads this hook. If naming fails for any reason, the pool is created all the same.
 contract PoolPassport is IHooks {
     using StateLibrary for IPoolManager;
 
     error NotPoolManager();
     error HookNotImplemented();
     error PoolNotTracked();
+    error NotOwner();
 
     /// @notice How many hours of history are kept per pool.
     uint32 public constant WINDOW_HOURS = 48;
 
     IPoolManager public immutable poolManager;
+
+    /// @notice Can set up naming; nothing else.
+    address public owner;
+    INameRegistry public nameRegistry;
+    address public nameResolver;
+    bytes32 public nameParent; // namehash of the parent, e.g. pools.wader.eth
+    /// @notice Which pool an automatic name stands for.
+    mapping(bytes32 node => PoolId) public poolOfNode;
+    mapping(PoolId => bytes32) public nodeOfPool;
+
+    // ENSv2 roles the pool's creator gets on its name: transfer and renew, but not changing the
+    // resolver, so the name keeps answering from this hook.
+    uint256 private constant NAME_ROLES = (1 << 28) | (1 << 16);
 
     /// One hour of a pool's activity. Amounts are in each token's smallest unit.
     struct Hour {
@@ -76,15 +100,27 @@ contract PoolPassport is IHooks {
     }
 
     event PoolTracked(PoolId indexed id, address currency0, address currency1, uint24 fee, int24 tickSpacing);
+    event PoolNamed(PoolId indexed id, bytes32 indexed node, string label);
+    event PoolNotNamed(PoolId indexed id, string label);
 
     mapping(PoolId => PoolRecord) public pools;
     /// @notice The key of each tracked pool, so a reader with only the pool id can find its tokens.
     mapping(PoolId => PoolKey) public keyOf;
     mapping(PoolId => Hour[WINDOW_HOURS]) internal history;
 
-    constructor(IPoolManager _poolManager) {
+    constructor(IPoolManager _poolManager, address _owner) {
         poolManager = _poolManager;
+        owner = _owner;
         Hooks.validateHookPermissions(this, getHookPermissions());
+    }
+
+    /// @notice Points new pools' names at `registry` (which must let this hook register) under
+    /// the name whose namehash is `parent`, answered by `resolver`. Zero registry turns naming off.
+    function setNaming(INameRegistry registry, address resolver, bytes32 parent) external {
+        if (msg.sender != owner) revert NotOwner();
+        nameRegistry = registry;
+        nameResolver = resolver;
+        nameParent = parent;
     }
 
     modifier onlyPoolManager() {
@@ -113,7 +149,7 @@ contract PoolPassport is IHooks {
 
     // ---------------------------------------------------------------- hooks
 
-    function afterInitialize(address, PoolKey calldata key, uint160 sqrtPriceX96, int24)
+    function afterInitialize(address sender, PoolKey calldata key, uint160 sqrtPriceX96, int24)
         external
         onlyPoolManager
         returns (bytes4)
@@ -129,6 +165,7 @@ contract PoolPassport is IHooks {
         emit PoolTracked(
             id, Currency.unwrap(key.currency0), Currency.unwrap(key.currency1), key.fee, key.tickSpacing
         );
+        if (address(nameRegistry) != address(0)) _name(id, key, sender);
         return IHooks.afterInitialize.selector;
     }
 
@@ -211,8 +248,11 @@ contract PoolPassport is IHooks {
         s.blockNumber = block.number;
         s.timestamp = block.timestamp;
 
+        _sumHours(s, history[id], hoursBack);
+    }
+
+    function _sumHours(Snapshot memory s, Hour[WINDOW_HOURS] storage all, uint32 hoursBack) internal view {
         uint32 nowHour = uint32(block.timestamp / 1 hours);
-        Hour[WINDOW_HOURS] storage all = history[id];
         for (uint32 i = 0; i < WINDOW_HOURS; i++) {
             Hour storage h = all[i];
             if (h.swaps == 0 && h.liquidityChanges == 0) continue;
@@ -253,6 +293,72 @@ contract PoolPassport is IHooks {
         uint256 diff = ratio > 1e9 ? ratio - 1e9 : 1e9 - ratio;
         uint256 bps = diff * 10_000 / 1e9;
         return bps > type(uint32).max ? type(uint32).max : uint32(bps);
+    }
+
+    // ---------------------------------------------------------------- naming
+
+    /// The label for a pool: the two token symbols and the first 8 hex digits of its id,
+    /// e.g. "wade-dusd-3f34f159". Symbols are cleaned to [a-z0-9]; one that is missing or
+    /// unusable is left out.
+    function labelFor(PoolKey memory key) public view returns (string memory) {
+        bytes32 id = PoolId.unwrap(key.toId());
+        string memory a = _symbol(Currency.unwrap(key.currency0));
+        string memory b = _symbol(Currency.unwrap(key.currency1));
+        string memory tail = _hex8(id);
+        string memory head = bytes(a).length > 0 && bytes(b).length > 0 ? string.concat(a, "-", b, "-") : "";
+        return string.concat(head, tail);
+    }
+
+    function _name(PoolId id, PoolKey calldata key, address creator) internal {
+        string memory label = labelFor(key);
+        try nameRegistry.register(label, creator, address(0), nameResolver, NAME_ROLES, uint64(block.timestamp + 365 days))
+        returns (uint256) {
+            bytes32 node = keccak256(abi.encodePacked(nameParent, keccak256(bytes(label))));
+            poolOfNode[node] = id;
+            nodeOfPool[id] = node;
+            emit PoolNamed(id, node, label);
+        } catch {
+            emit PoolNotNamed(id, label);
+        }
+    }
+
+    function _symbol(address token) internal view returns (string memory) {
+        if (token == address(0)) return "eth";
+        (bool ok, bytes memory out) = token.staticcall{gas: 50_000}(abi.encodeWithSignature("symbol()"));
+        if (!ok || out.length < 64) return "";
+        string memory raw;
+        try this.decodeString(out) returns (string memory s) {
+            raw = s;
+        } catch {
+            return "";
+        }
+        bytes memory src = bytes(raw);
+        bytes memory dst = new bytes(src.length > 12 ? 12 : src.length);
+        uint256 n;
+        for (uint256 i = 0; i < src.length && n < dst.length; i++) {
+            bytes1 c = src[i];
+            if (c >= 0x41 && c <= 0x5A) c = bytes1(uint8(c) + 32); // A-Z to a-z
+            if ((c >= 0x61 && c <= 0x7A) || (c >= 0x30 && c <= 0x39)) dst[n++] = c;
+        }
+        assembly {
+            mstore(dst, n)
+        }
+        return string(dst);
+    }
+
+    /// @dev External so a malformed return value can be caught.
+    function decodeString(bytes calldata data) external pure returns (string memory) {
+        return abi.decode(data, (string));
+    }
+
+    function _hex8(bytes32 id) internal pure returns (string memory) {
+        bytes memory out = new bytes(8);
+        bytes16 digits = "0123456789abcdef";
+        for (uint256 i = 0; i < 4; i++) {
+            out[2 * i] = digits[uint8(id[i]) >> 4];
+            out[2 * i + 1] = digits[uint8(id[i]) & 0x0f];
+        }
+        return string(out);
     }
 
     // ---------------------------------------------------------------- internals

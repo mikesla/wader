@@ -185,7 +185,7 @@ app.get("/api/guardian", async (_req, res) => {
           decisionsTopic: topic,
           approvalsTopic: process.env.APPROVALS_TOPIC_ID ?? null,
           wadeToken: process.env.WADE_TOKEN_ID ?? null,
-          intervalMin: Number(process.env.GUARDIAN_INTERVAL_MIN ?? 15),
+          pollMin: Number(process.env.GUARDIAN_POLL_MIN ?? 2),
         },
       };
     }
@@ -194,6 +194,35 @@ app.get("/api/guardian", async (_req, res) => {
     console.error("guardian view failed:", error);
     res.status(503).json({ error: "Could not read the pool or the decision log right now." });
   }
+});
+
+// The agent's picture, used by its ENS name and its ERC-8004 entry.
+app.get("/avatar.svg", (_req, res) => {
+  res.type("image/svg+xml").sendFile("avatar.svg", { root: new URL("../public", import.meta.url).pathname });
+});
+
+// ERC-8004 registration file: what the agent's entry in the Identity Registry points to.
+// The registry lives on Hedera testnet (chain 296); the entry's id comes from ERC8004_AGENT_ID.
+const ERC8004_REGISTRY = "0x8004A818BFB912233c491871b3d84c89A494BD9e";
+app.get("/.well-known/agent-registration.json", (req, res) => {
+  const site = `${req.protocol}://${req.get("host")}`;
+  const agentId = process.env.ERC8004_AGENT_ID;
+  res.json({
+    type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+    name: "wader",
+    description:
+      "Keeps an eye on thin pools of small token projects and adds liquidity from the project's own funds. Small moves on its own, bigger ones only with the team's ok. Every call it makes is logged on Hedera. It also sells pool reports over x402.",
+    image: `${site}/avatar.svg`,
+    services: [
+      { name: "web", endpoint: `${site}/` },
+      { name: "x402", endpoint: `${site}/report` },
+      { name: "ENS", endpoint: "wader.eth" },
+    ],
+    x402Support: true,
+    active: true,
+    registrations: agentId ? [{ agentId: Number(agentId), agentRegistry: `eip155:296:${ERC8004_REGISTRY}` }] : [],
+    supportedTrust: [],
+  });
 });
 
 // The page for people; the same data for programs under /api.

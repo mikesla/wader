@@ -29,7 +29,7 @@ contract PoolPassportTest is Test, Deployers {
                     | Hooks.AFTER_SWAP_FLAG
             ) ^ (0x4444 << 144)
         );
-        deployCodeTo("PoolPassport.sol:PoolPassport", abi.encode(manager), flags);
+        deployCodeTo("PoolPassport.sol:PoolPassport", abi.encode(manager, address(this)), flags);
         passport = PoolPassport(flags);
 
         vm.warp(1_800_000_000);

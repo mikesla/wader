@@ -191,7 +191,7 @@
   <section class="band" id="calls">
     <div class="band-head">
       <div><div class="kicker">WHAT IT DID</div><h2>Its latest<br>calls.</h2></div>
-      <p id="callsIntro">Every so often it looks at the pool and picks one thing: add liquidity, take some out, or leave it alone. Here's what it chose and why, read straight from its log on Hedera.</p>
+      <p id="callsIntro">It wakes up when someone trades in the pool and picks one thing: add liquidity, take some out, or leave it alone. Here's what it chose and why, read straight from its log on Hedera.</p>
     </div>
     <div class="filters" role="group" aria-label="Filter the calls">
       <button class="chip" data-c="all" aria-pressed="true">all</button>
@@ -490,7 +490,7 @@
       const pl = $("poolLine"); pl.replaceChildren("demo pool ");
       const pa = el("a", "mono", short(f.pool.address)); pa.href = `${SCAN}/contract/${f.pool.contractId}`; pa.target = "_blank"; pa.rel = "noopener"; pl.append(pa);
       pl.append(` on SaucerSwap · ${f.window.swaps} trades in the last day`);
-      $("callsIntro").textContent = `Every ${g.intervalMin} minutes it looks at the pool and picks one thing: add liquidity, take some out, or leave it alone. Here's what it chose and why, read straight from its log on Hedera (topic ${g.decisionsTopic}).`;
+      $("callsIntro").textContent = `It wakes up when someone trades in the pool (it checks every ${g.pollMin} minutes, for free) and picks one thing: add liquidity, take some out, or leave it alone. Here's what it chose and why, read straight from its log on Hedera (topic ${g.decisionsTopic}).`;
       calls = g.decisions; approvalsTopic = g.approvalsTopic; renderCalls();
     } catch { drawProfile(null); }
   }

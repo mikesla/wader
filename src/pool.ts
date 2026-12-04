@@ -36,7 +36,7 @@ const erc20Abi = parseAbi([
   "function decimals() view returns (uint8)",
   "function balanceOf(address owner) view returns (uint256)",
 ]);
-const SWAP_TOPIC = toEventSelector("Swap(address,address,int256,int256,uint160,uint128,int24)");
+export const SWAP_TOPIC = toEventSelector("Swap(address,address,int256,int256,uint160,uint128,int24)");
 
 export type Token = { address: string; symbol: string; decimals: number };
 export type Swap = { timestamp: string; amount0: bigint; amount1: bigint; sqrtPriceX96: bigint };

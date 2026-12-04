@@ -13,8 +13,8 @@ import { payForInference, type Usage } from "./inference.ts";
 import { factsBuyer } from "./inputs.ts";
 import { judge, type Limits, type Proposal, type Treasury, type Verdict } from "./guardrails.ts";
 import { recordEntry } from "./ledger.ts";
-import { MIRROR_URL, accountBalance, getJson, readTopic, type TopicMessage } from "./mirror.ts";
-import type { PoolFacts } from "./pool.ts";
+import { MIRROR_URL, accountBalance, contractLogs, getJson, readTopic, type TopicMessage } from "./mirror.ts";
+import { SWAP_TOPIC, type PoolFacts } from "./pool.ts";
 import { SAUCER, amountsFor, amountsForValue, mint, poolState, position, withdraw, wrapHbar } from "./saucer.ts";
 
 const H = 100_000_000n;
@@ -40,7 +40,11 @@ const config = {
   factsUrl: process.env.FACTS_URL ?? "http://localhost:4021/pool-facts",
   inferencePayTo: required("INFERENCE_PAY_TO"),
   model: process.env.GUARDIAN_MODEL ?? process.env.REPORT_MODEL ?? "claude-haiku-5-5",
-  intervalMin: Number(process.env.GUARDIAN_INTERVAL_MIN ?? 15),
+  // It wakes up when the pool moves: every poll it checks, for free, whether there were new
+  // trades or a new approval since its last decision, and only then runs a full (paid) cycle.
+  pollMin: Number(process.env.GUARDIAN_POLL_MIN ?? 2),
+  // With nothing happening it still takes a look this often.
+  heartbeatHours: Number(process.env.GUARDIAN_HEARTBEAT_HOURS ?? 6),
   // HBAR kept aside for fees; never counted as free treasury.
   reserve: BigInt(process.env.GUARDIAN_RESERVE_TINYBAR ?? 10n * H),
 };
@@ -376,11 +380,44 @@ export async function cycle(): Promise<void> {
   await recordCosts(paid, usage).catch(error => console.error("recording costs failed:", error));
 }
 
+// Why to run a cycle now, or null to stay asleep. Only free mirror-node reads.
+export async function reasonToWake(): Promise<string | null> {
+  const [last] = await readTopic<DecisionLog>(config.decisionsTopic, true, 1);
+  if (!last) return "first look";
+  const since = Math.floor(Number(last.consensusAt)) + 1;
+  const now = Math.floor(Date.now() / 1000);
+  const { logs } = await contractLogs(config.pool, SWAP_TOPIC, since, now, 1);
+  if (logs.length > 0) return "new trades in the pool";
+  const [approval] = await readTopic<Approval>(config.approvalsTopic, true, 1);
+  if (approval && Number(approval.consensusAt) > Number(last.consensusAt)) return "a new approval from the team";
+  if (now - Number(last.consensusAt) > config.heartbeatHours * 3600) return "regular check";
+  return null;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const once = process.argv.includes("--once");
-  const run = () => cycle().catch(error => console.error("cycle failed:", error));
-  console.log(`guardian for pool ${config.pool}, every ${config.intervalMin} min, mirror ${MIRROR_URL}`);
-  await run();
-  if (once) client.close();
-  else setInterval(run, config.intervalMin * 60_000);
+  console.log(`guardian for pool ${config.pool}: checks every ${config.pollMin} min, acts on new trades or approvals, looks anyway every ${config.heartbeatHours} h (mirror ${MIRROR_URL})`);
+  if (once) {
+    await cycle().catch(error => console.error("cycle failed:", error));
+    client.close();
+  } else {
+    let busy = false;
+    const tick = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const why = await reasonToWake();
+        if (why) {
+          console.log(`waking up: ${why}`);
+          await cycle();
+        }
+      } catch (error) {
+        console.error("cycle failed:", error);
+      } finally {
+        busy = false;
+      }
+    };
+    await tick();
+    setInterval(tick, config.pollMin * 60_000);
+  }
 }
