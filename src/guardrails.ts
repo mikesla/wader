@@ -37,6 +37,26 @@ export type Verdict =
 // What the scam check said about the pool's tokens (see tokencheck.ts).
 export type TokenRisk = "looks-fine" | "caution" | "danger";
 
+/**
+ * When a pool token turns dangerous (say the issuer added a wipe key or transfer fees after we
+ * went in), getting the project's money out comes first, whatever the model suggested. The
+ * removal still goes through judge(), so it waits for the owner's yes like any other removal.
+ */
+export function protectFromScam(
+  p: Proposal,
+  risk: TokenRisk,
+  positions: { id: bigint; valueTinybar: bigint }[],
+  why: string,
+): Proposal {
+  if (risk !== "danger" || positions.length === 0 || p.action === "remove") return p;
+  const biggest = positions.reduce((a, b) => (b.valueTinybar > a.valueTinybar ? b : a));
+  return {
+    action: "remove",
+    positionId: biggest.id,
+    reason: `One of the pool's tokens now looks dangerous: ${why}. I'd take our biggest position out before anything else happens, which needs your yes.`,
+  };
+}
+
 export function judge(p: Proposal, t: Treasury, limits: Limits, risk: TokenRisk = "looks-fine"): Verdict {
   if (p.action === "hold") return { verdict: "hold" };
 

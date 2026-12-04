@@ -11,7 +11,7 @@ import { Client, PrivateKey, TopicMessageSubmitTransaction } from "@hiero-ledger
 import type { Hex } from "viem";
 import { payForInference, type Usage } from "./inference.ts";
 import { factsBuyer } from "./inputs.ts";
-import { judge, type Limits, type Proposal, type Treasury, type Verdict } from "./guardrails.ts";
+import { judge, protectFromScam, type Limits, type Proposal, type Treasury, type Verdict } from "./guardrails.ts";
 import { recordEntry } from "./ledger.ts";
 import { MIRROR_URL, accountBalance, contractLogs, getJson, readTopic, type TopicMessage } from "./mirror.ts";
 import { SWAP_TOPIC, readPool, type PoolFacts } from "./pool.ts";
@@ -355,8 +355,12 @@ export async function cycle(): Promise<void> {
   const { facts, paid } = await buyFacts(config.pool);
   const pool = facts as PoolFacts;
   const s = await snapshot(await readTopic<DecisionLog>(config.decisionsTopic));
-  const { proposal, usage } = await decide(pool, s);
-  const verdict = judge(proposal, s.treasury, limits, pool.tokenCheck?.verdict);
+  const decided = await decide(pool, s);
+  const usage = decided.usage;
+  const risk = pool.tokenCheck?.verdict ?? "looks-fine";
+  const dangers = (pool.tokenCheck?.tokens ?? []).flatMap(t => t.flags.filter(f => f.level === "danger").map(f => `${t.symbol} ${f.text}`));
+  const proposal = protectFromScam(decided.proposal, risk, s.positions, dangers.join("; "));
+  const verdict = judge(proposal, s.treasury, limits, risk);
   const log: DecisionLog = {
     v: 1,
     kind: "decision",
@@ -390,6 +394,11 @@ export async function reasonToWake(): Promise<string | null> {
   const now = Math.floor(Date.now() / 1000);
   const { logs } = await contractLogs(config.pool, SWAP_TOPIC, since, now, 1);
   if (logs.length > 0) return "new trades in the pool";
+  // An issuer can change a token after we checked it: new keys, new fees, a pause.
+  for (const token of [SAUCER.whbarToken, config.wade]) {
+    const t = await getJson<{ symbol: string; modified_timestamp: string }>(`/api/v1/tokens/${token}`);
+    if (Number(t.modified_timestamp) > Number(last.consensusAt)) return `${t.symbol}'s settings changed`;
+  }
   const [approval] = await readTopic<Approval>(config.approvalsTopic, true, 1);
   if (approval && Number(approval.consensusAt) > Number(last.consensusAt)) return "a new approval from the team";
   if (now - Number(last.consensusAt) > config.heartbeatHours * 3600) return "regular check";

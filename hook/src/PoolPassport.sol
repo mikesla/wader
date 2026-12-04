@@ -61,6 +61,10 @@ contract PoolPassport is IHooks {
         uint32 swaps;
         uint32 maxMoveBps; // largest price move caused by a single swap
         uint32 liquidityChanges;
+        // Liquidity added and taken out by positions around the price at that moment: the
+        // liquidity that actually holds the price. Far-away positions don't change the depth.
+        uint128 liquidityAdded;
+        uint128 liquidityRemoved;
         uint128 paidIn0; // what traders paid into the pool, fee included
         uint128 paidIn1;
         uint128 paidOut0; // what traders took out
@@ -89,6 +93,8 @@ contract PoolPassport is IHooks {
         uint32 swaps;
         uint32 maxMoveBps;
         uint32 liquidityChanges;
+        uint256 liquidityAdded;
+        uint256 liquidityRemoved;
         uint256 paidIn0;
         uint256 paidIn1;
         uint256 paidOut0;
@@ -210,25 +216,37 @@ contract PoolPassport is IHooks {
     function afterAddLiquidity(
         address,
         PoolKey calldata key,
-        ModifyLiquidityParams calldata,
+        ModifyLiquidityParams calldata params,
         BalanceDelta,
         BalanceDelta,
         bytes calldata
     ) external onlyPoolManager returns (bytes4, BalanceDelta) {
-        _currentHour(key.toId()).liquidityChanges += 1;
+        Hour storage h = _currentHour(key.toId());
+        h.liquidityChanges += 1;
+        h.liquidityAdded += _activeAmount(key.toId(), params);
         return (IHooks.afterAddLiquidity.selector, BalanceDeltaLibrary.ZERO_DELTA);
     }
 
     function afterRemoveLiquidity(
         address,
         PoolKey calldata key,
-        ModifyLiquidityParams calldata,
+        ModifyLiquidityParams calldata params,
         BalanceDelta,
         BalanceDelta,
         bytes calldata
     ) external onlyPoolManager returns (bytes4, BalanceDelta) {
-        _currentHour(key.toId()).liquidityChanges += 1;
+        Hour storage h = _currentHour(key.toId());
+        h.liquidityChanges += 1;
+        h.liquidityRemoved += _activeAmount(key.toId(), params);
         return (IHooks.afterRemoveLiquidity.selector, BalanceDeltaLibrary.ZERO_DELTA);
+    }
+
+    /// How much of a liquidity change touches the price right now (zero if the range is elsewhere).
+    function _activeAmount(PoolId id, ModifyLiquidityParams calldata params) internal view returns (uint128) {
+        (, int24 tick,,) = poolManager.getSlot0(id);
+        if (tick < params.tickLower || tick >= params.tickUpper) return 0;
+        int256 d = params.liquidityDelta;
+        return uint128(uint256(d < 0 ? -d : d));
     }
 
     // ---------------------------------------------------------------- reads
@@ -259,6 +277,8 @@ contract PoolPassport is IHooks {
             if (h.hour + hoursBack <= nowHour || h.hour > nowHour) continue;
             s.swaps += h.swaps;
             s.liquidityChanges += h.liquidityChanges;
+            s.liquidityAdded += h.liquidityAdded;
+            s.liquidityRemoved += h.liquidityRemoved;
             s.paidIn0 += h.paidIn0;
             s.paidIn1 += h.paidIn1;
             s.paidOut0 += h.paidOut0;
@@ -267,6 +287,49 @@ contract PoolPassport is IHooks {
             s.fees1 += h.fees1;
             if (h.maxMoveBps > s.maxMoveBps) s.maxMoveBps = h.maxMoveBps;
         }
+    }
+
+    /// @notice A traffic light for the pool, from what this hook saw: 0 ok, 1 worth a look,
+    /// 2 danger, with the reason in plain words. Meant for anyone about to trade or to trust a
+    /// name: it catches a sudden pull of liquidity and a slow drain over the day alike, because
+    /// it adds up every removal near the price, however small.
+    function status(PoolId id) external view returns (uint8 level, string memory why) {
+        PoolRecord memory pool = pools[id];
+        if (pool.trackedSince == 0) revert PoolNotTracked();
+        uint128 liquidity = poolManager.getLiquidity(id);
+        Snapshot memory lastHour;
+        Snapshot memory lastDay;
+        _sumHours(lastHour, history[id], 1);
+        _sumHours(lastDay, history[id], 24);
+        return health(liquidity, lastHour.liquidityRemoved, lastDay.liquidityRemoved, block.timestamp - pool.trackedSince, lastDay.swaps);
+    }
+
+    /// @notice The rules behind status(), on their own so anyone can check them.
+    function health(uint128 liquidity, uint256 removedLastHour, uint256 removedLastDay, uint256 ageSeconds, uint32 tradesLastDay)
+        public
+        pure
+        returns (uint8 level, string memory why)
+    {
+        if (liquidity == 0) return (2, "no liquidity left at the price");
+        // Share of the liquidity that was there before the removals.
+        uint256 hourPct = removedLastHour * 100 / (liquidity + removedLastHour);
+        uint256 dayPct = removedLastDay * 100 / (liquidity + removedLastDay);
+        if (hourPct >= 30) return (2, string.concat(_dec(hourPct), "% of the liquidity was taken out in the last hour"));
+        if (dayPct >= 50) return (2, string.concat(_dec(dayPct), "% of the liquidity was taken out in the last day"));
+        if (dayPct >= 20) return (1, string.concat(_dec(dayPct), "% of the liquidity was taken out in the last day"));
+        if (ageSeconds < 1 days) return (1, "the pool is less than a day old");
+        if (tradesLastDay == 0) return (1, "no trades in the last day");
+        return (0, "nothing unusual in the last day");
+    }
+
+    function _dec(uint256 v) internal pure returns (string memory) {
+        if (v == 0) return "0";
+        bytes memory b;
+        while (v > 0) {
+            b = abi.encodePacked(bytes1(uint8(48 + v % 10)), b);
+            v /= 10;
+        }
+        return string(b);
     }
 
     /// @notice The last `hoursBack` hours one by one, oldest first. Quiet hours come back as zeros.

@@ -202,8 +202,8 @@ const ENS_NAMES: { name: string; role: string; keys: string[] }[] = [
   { name: "wader.eth", role: "the agent", keys: ["description", "agent-endpoint[x402]"] },
   { name: "guardian.wade-hbar.wader.eth", role: "the liquidity guardian", keys: ["description"] },
   { name: "wade-hbar.wader.eth", role: "demo pool on Hedera", keys: ["pool.where"] },
-  { name: "wade-dusd.wader.eth", role: "demo pool on Uniswap v4", keys: ["pool.where", "pool.trades-24h"] },
-  { name: "wade-dusd.pools.wader.eth", role: "a name the agent checked before giving it out", keys: ["pool.full-name", "pool.checked-by"] },
+  { name: "wade-dusd.wader.eth", role: "demo pool on Uniswap v4", keys: ["pool.status", "pool.status-why", "pool.trades-24h"] },
+  { name: "wade-dusd.pools.wader.eth", role: "a name the agent checked before giving it out", keys: ["pool.status", "pool.status-why", "pool.checked-by"] },
 ];
 const UNIVERSAL_RESOLVER = "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe";
 let namesCache: { at: number; body: unknown } | null = null;

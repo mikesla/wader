@@ -136,6 +136,12 @@ contract WaderResolver {
     /// Keys read from the hook. Anything else falls back to the owner's records.
     function poolText(PoolId pool, string memory key) public view returns (bool, string memory) {
         bytes32 k = keccak256(bytes(key));
+        // The traffic light: ok / watch / danger, and why.
+        if (k == keccak256("pool.status") || k == keccak256("pool.status-why")) {
+            (uint8 level, string memory why) = passport.status(pool);
+            if (k == keccak256("pool.status-why")) return (true, why);
+            return (true, level == 0 ? "ok" : level == 1 ? "watch" : "danger");
+        }
         if (
             k != keccak256("description") && k != keccak256("pool.trades-24h") && k != keccak256("pool.biggest-move-24h")
                 && k != keccak256("pool.total-trades") && k != keccak256("pool.last-trade")

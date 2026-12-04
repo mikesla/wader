@@ -11,6 +11,7 @@ import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
 import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
 import {PoolPassport} from "../src/PoolPassport.sol";
+import {ModifyLiquidityParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
 
 contract PoolPassportTest is Test, Deployers {
     using StateLibrary for *;
@@ -165,6 +166,96 @@ contract PoolPassportTest is Test, Deployers {
         assertEq(passport.moveBps(100e9, 101e9), 201);
         assertEq(passport.moveBps(101e9, 100e9), 197);
         assertEq(passport.moveBps(0, 1e9), 0);
+    }
+
+    // ---------------------------------------------------------------- the traffic light
+
+    function _remove(int256 amount) internal {
+        modifyLiquidityRouter.modifyLiquidity(
+            key, ModifyLiquidityParams({tickLower: -120, tickUpper: 120, liquidityDelta: -amount, salt: 0}), ZERO_BYTES
+        );
+    }
+
+    function _status() internal view returns (uint8 level, string memory why) {
+        return passport.status(id);
+    }
+
+    function test_statusNewPoolIsWorthALook() public view {
+        (uint8 level, string memory why) = _status();
+        assertEq(level, 1);
+        assertEq(why, "the pool is less than a day old");
+    }
+
+    function test_statusOkAfterADayOfTrading() public {
+        vm.warp(vm.getBlockTimestamp() + 25 hours);
+        swap(key, true, -1e15, ZERO_BYTES);
+        (uint8 level, string memory why) = _status();
+        assertEq(level, 0);
+        assertEq(why, "nothing unusual in the last day");
+    }
+
+    function test_statusQuietDayIsWorthALook() public {
+        vm.warp(vm.getBlockTimestamp() + 25 hours);
+        (uint8 level, string memory why) = _status();
+        assertEq(level, 1);
+        assertEq(why, "no trades in the last day");
+    }
+
+    function test_statusSuddenPullIsDanger() public {
+        vm.warp(vm.getBlockTimestamp() + 25 hours);
+        swap(key, true, -1e15, ZERO_BYTES);
+        _remove(0.4e18);
+        (uint8 level, string memory why) = _status();
+        assertEq(level, 2);
+        assertEq(why, "40% of the liquidity was taken out in the last hour");
+    }
+
+    function test_statusSlowDrainIsCaughtToo() public {
+        vm.warp(vm.getBlockTimestamp() + 25 hours);
+        swap(key, true, -1e15, ZERO_BYTES);
+        // Small bites, two hours apart: none of them alone looks like much.
+        for (uint256 i = 0; i < 3; i++) {
+            _remove(0.1e18);
+            vm.warp(vm.getBlockTimestamp() + 2 hours);
+        }
+        (uint8 level, string memory why) = _status();
+        assertEq(level, 1, "30% over the day");
+        assertEq(why, "30% of the liquidity was taken out in the last day");
+        for (uint256 i = 0; i < 3; i++) {
+            _remove(0.1e18);
+            vm.warp(vm.getBlockTimestamp() + 2 hours);
+        }
+        (level, why) = _status();
+        assertEq(level, 2, "60% over the day");
+        assertEq(why, "60% of the liquidity was taken out in the last day");
+    }
+
+    function test_statusEmptyPoolIsDanger() public {
+        modifyLiquidityRouter.modifyLiquidity(key, REMOVE_LIQUIDITY_PARAMS, ZERO_BYTES);
+        (uint8 level, string memory why) = _status();
+        assertEq(level, 2);
+        assertEq(why, "no liquidity left at the price");
+    }
+
+    function test_statusIgnoresPositionsAwayFromThePrice() public {
+        vm.warp(vm.getBlockTimestamp() + 25 hours);
+        swap(key, true, -1e15, ZERO_BYTES);
+        ModifyLiquidityParams memory far = ModifyLiquidityParams({tickLower: 6000, tickUpper: 6060, liquidityDelta: 5e18, salt: 0});
+        modifyLiquidityRouter.modifyLiquidity(key, far, ZERO_BYTES);
+        far.liquidityDelta = -5e18;
+        modifyLiquidityRouter.modifyLiquidity(key, far, ZERO_BYTES);
+        (uint8 level,) = _status();
+        assertEq(level, 0, "taking out a far-away position doesn't thin the pool");
+        assertEq(passport.snapshot(id, 1).liquidityRemoved, 0);
+    }
+
+    function test_statusOldDrainLeavesTheWindow() public {
+        vm.warp(vm.getBlockTimestamp() + 25 hours);
+        _remove(0.6e18);
+        vm.warp(vm.getBlockTimestamp() + 25 hours);
+        swap(key, true, -1e15, ZERO_BYTES);
+        (uint8 level,) = _status();
+        assertEq(level, 0, "a day later it is history");
     }
 
     function _moveOfLastSwap(uint160 a, uint160 b) internal pure returns (uint32) {

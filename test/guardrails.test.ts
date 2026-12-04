@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { judge, type Limits, type Treasury } from "../src/guardrails.ts";
+import { judge, protectFromScam, type Limits, type Proposal, type Treasury } from "../src/guardrails.ts";
 
 const H = 100_000_000n;
 const limits: Limits = {
@@ -58,4 +58,21 @@ test("removing a position always needs the owner, and only for positions the age
     rule: "removal",
   });
   assert.equal((judge({ action: "remove", positionId: 9n, reason: "r" }, treasury, limits) as { rule: string }).rule, "unknown-position");
+});
+
+test("a token that turns dangerous makes the guardian ask to take money out", () => {
+  const positions = [{ id: 7n, valueTinybar: 3n * H }, { id: 9n, valueTinybar: 5n * H }];
+  const proposed: Proposal = { action: "add", valueTinybar: 2n * H, widthPct: 10, reason: "deepen" };
+  const p = protectFromScam(proposed, "danger", positions, "WADE the issuer can take tokens out of anyone's account");
+  assert.equal(p.action, "remove");
+  assert.equal(p.action === "remove" && p.positionId, 9n, "the biggest position first");
+  assert.match(p.reason, /issuer can take tokens/);
+  // It still needs the owner's yes.
+  assert.deepEqual(judge(p, { ...treasury, positions: [7n, 9n] }, limits, "danger"), { verdict: "needs-approval", rule: "removal" });
+});
+
+test("no danger, or nothing in the pool: the proposal stays as it was", () => {
+  const proposed: Proposal = { action: "add", valueTinybar: 2n * H, widthPct: 10, reason: "deepen" };
+  assert.equal(protectFromScam(proposed, "caution", [{ id: 7n, valueTinybar: H }], ""), proposed);
+  assert.equal(protectFromScam(proposed, "danger", [], ""), proposed);
 });

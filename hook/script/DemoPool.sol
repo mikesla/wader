@@ -23,6 +23,9 @@ abstract contract DemoPool is Script {
     function _demoPool(IPoolManager manager, IHooks hook, address me) internal returns (PoolKey memory key) {
         MockERC20 project = new MockERC20("Wader Demo Token", "WADE", 18);
         MockERC20 dollar = new MockERC20("Demo Dollar", "dUSD", 18);
+        // Keep WADE first, so the automatic name reads wade-dusd-...: a token's place in the
+        // pool follows its address, so make the dollar again until it lands after WADE.
+        while (address(dollar) < address(project)) dollar = new MockERC20("Demo Dollar", "dUSD", 18);
         project.mint(me, 10_000_000 ether);
         dollar.mint(me, 1_000_000 ether);
 

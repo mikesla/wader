@@ -5,7 +5,8 @@
 // does the part code can't: it looks at the tokens and the pool, asks Claude whether anything
 // looks deceptive, and lets hard rules decide. Then it approves or rejects on Sepolia with its
 // own key and writes the decision, with its reasons, to its HCS log on Hedera. Names whose pool
-// later loses all its liquidity are taken back the same way.
+// later turns red on the hook's traffic light (liquidity pulled out at once or drained bit by
+// bit) are taken back the same way.
 //
 //   node --env-file=.env src/namecheck.ts          # keeps checking
 //   node --env-file=.env src/namecheck.ts --once   # one pass
@@ -51,6 +52,7 @@ const namerAbi = parseAbi([
 const passportAbi = parseAbi([
   "function keyOf(bytes32 id) view returns (address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks)",
   "function pools(bytes32 id) view returns (uint64 trackedSince, uint64 lastSwapAt, uint64 totalSwaps, uint160 lastSqrtPriceX96)",
+  "function status(bytes32 id) view returns (uint8 level, string why)",
 ]);
 const stateAbi = parseAbi(["function getLiquidity(bytes32 id) view returns (uint128)"]);
 const erc20Abi = parseAbi(["function symbol() view returns (string)", "function name() view returns (string)"]);
@@ -146,7 +148,7 @@ async function askClaude(f: Facts): Promise<Verdict> {
 const DRY = process.env.NAMECHECK_DRY === "1";
 
 async function log(entry: Record<string, unknown>): Promise<number> {
-  let text = JSON.stringify({ v: 1, kind: "name-check", at: new Date().toISOString(), ...entry });
+  let text = JSON.stringify({ v: 1, kind: "name-check", namer: config.namer, at: new Date().toISOString(), ...entry });
   if (DRY) {
     console.log("[dry run, not written to HCS]", text);
     return 0;
@@ -163,21 +165,26 @@ async function send(functionName: "approve" | "reject" | "revoke", args: readonl
   return hash;
 }
 
-type CheckLog = { kind?: string; requestId?: number; decision?: string; tx?: string; approves?: number };
+type CheckLog = { kind?: string; namer?: string; requestId?: number; decision?: string; tx?: string; approves?: number; consensusAt?: string };
+
+// Request numbers start from 0 in every PoolNamer, so a decision or an approval only counts for
+// the namer it names. Old entries without a namer belong to an earlier contract.
+const forThisNamer = (namer?: string) => namer?.toLowerCase() === config.namer.toLowerCase();
 
 export async function pass(): Promise<void> {
   const logs = await readTopic<CheckLog>(config.decisionsTopic);
-  const checked = logs.filter(l => l.kind === "name-check");
+  const checked = logs.filter(l => l.kind === "name-check" && forThisNamer(l.namer));
   const decided = new Map<number, CheckLog>();
   for (const l of checked) if (l.requestId != null && l.decision) decided.set(l.requestId, l);
 
-  // 1. Requests the owner said yes to.
-  const approvals = await readTopic<{ approveName?: number }>(config.approvalsTopic);
+  // 1. Requests the owner said yes to: a yes for this namer, sent after the agent asked.
+  const approvals = await readTopic<{ approveName?: number; namer?: string; consensusAt?: string }>(config.approvalsTopic);
   for (const a of approvals) {
     const id = a.approveName;
-    if (id == null) continue;
+    if (id == null || !forThisNamer(a.namer)) continue;
     const prev = decided.get(id);
     if (!prev || prev.decision !== "ask-owner") continue;
+    if (Number(a.consensusAt) <= Number(prev.consensusAt)) continue;
     const [, label, , status] = await chain.readContract({ address: config.namer, abi: namerAbi, functionName: "requests", args: [BigInt(id)] });
     if (status !== 1) continue;
     try {
@@ -221,14 +228,16 @@ export async function pass(): Promise<void> {
     console.log(`request #${id} "${label}": ${verdict.decision}${verdict.rule ? ` (${verdict.rule})` : ""}${tx ? ` ${tx}` : ""}${error ? ` error ${error}` : ""} -> log #${seq}`);
   }
 
-  // 3. Named pools that lost all their liquidity lose their name.
+  // 3. Named pools whose hook turns red (liquidity pulled or drained) lose their name.
   const named = await chain.getContractEvents({ address: config.namer, abi: namerAbi, eventName: "NameApproved", fromBlock: "earliest" }).catch(() => []);
   for (const e of named) {
     const node = e.args.node as Hex;
     const pool = await chain.readContract({ address: config.namer, abi: namerAbi, functionName: "poolOfNode", args: [node] });
     if (BigInt(pool) === 0n) continue; // already revoked
-    if ((await liquidityOf(pool)) > 0n) continue;
-    const reason = "The pool's liquidity dropped to zero, so the name no longer vouches for anything.";
+    // The hook's traffic light: a sudden pull or a slow drain of liquidity turns it red.
+    const [level, why] = await chain.readContract({ address: config.passport, abi: passportAbi, functionName: "status", args: [pool] });
+    if (level < 2) continue;
+    const reason = `The pool's own hook says: ${why}. A name under wader.eth shouldn't vouch for that, so it's taken back.`;
     try {
       const tx = await send("revoke", [node, reason]);
       const seq = await log({ label: e.args.label, pool, decision: "revoke", reason, tx });

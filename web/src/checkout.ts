@@ -60,10 +60,10 @@ async function connect(projectId: string) {
   if (!connector) {
     connector = new DAppConnector(
       {
-        name: "wader-agent",
-        description: "Pool health reports for small projects, paid over x402",
+        name: "wader",
+        description: "Pool reports for small projects, paid over x402",
         url: location.origin,
-        icons: [`${location.origin}/favicon.ico`],
+        icons: [`${location.origin}/avatar.svg`],
       },
       LedgerId.TESTNET,
       projectId,

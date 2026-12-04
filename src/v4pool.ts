@@ -42,6 +42,9 @@ export type V4PoolFacts = {
     hours: number;
     swaps: number;
     liquidityChanges: number;
+    // Liquidity units added and taken out around the price, as the hook counted them.
+    liquidityAdded: string;
+    liquidityRemoved: string;
     paidIn0: number;
     paidIn1: number;
     paidOut0: number;
@@ -51,6 +54,8 @@ export type V4PoolFacts = {
     largestMoveBps: number;
   };
   hourly: { hour: string; swaps: number; largestMoveBps: number; paidIn0: number; paidIn1: number }[];
+  // The hook's own traffic light: a sudden pull or a slow drain of liquidity, a new or quiet pool.
+  status: { level: "ok" | "watch" | "danger"; why: string };
   health: {
     // Active reserves valued in token1 at the current price.
     activeValueInToken1: number;
@@ -76,10 +81,11 @@ export async function readV4Pool(config: V4Config, poolId: string): Promise<V4Po
   } catch {
     throw new NotAPoolError("This pool is not tracked by the PoolPassport hook");
   }
-  const [hourly, key, chainId] = await Promise.all([
+  const [hourly, key, chainId, [level, why]] = await Promise.all([
     client.readContract({ ...at, functionName: "hourly", args: [id, HOURS] }),
     client.readContract({ ...at, functionName: "keyOf", args: [id] }),
     client.getChainId(),
+    client.readContract({ ...at, functionName: "status", args: [id] }),
   ]);
   const [currency0, currency1, , tickSpacing] = key;
   const token = async (address: Address) => {
@@ -113,7 +119,7 @@ export async function readV4Pool(config: V4Config, poolId: string): Promise<V4Po
       chainId,
       passport: config.passport,
       blockNumber: blockNumber.toString(),
-      calls: [`snapshot(${id}, ${HOURS})`, `hourly(${id}, ${HOURS})`, `keyOf(${id})`],
+      calls: [`snapshot(${id}, ${HOURS})`, `hourly(${id}, ${HOURS})`, `keyOf(${id})`, `status(${id})`],
       readAt: new Date().toISOString(),
     },
     pool: { id, feePct: snapshot.lpFee / 10_000, tickSpacing: Number(tickSpacing) },
@@ -134,6 +140,8 @@ export async function readV4Pool(config: V4Config, poolId: string): Promise<V4Po
       hours: HOURS,
       swaps: snapshot.swaps,
       liquidityChanges: snapshot.liquidityChanges,
+      liquidityAdded: snapshot.liquidityAdded.toString(),
+      liquidityRemoved: snapshot.liquidityRemoved.toString(),
       paidIn0: sig(paidIn0),
       paidIn1: sig(paidIn1),
       paidOut0: sig(amount0(snapshot.paidOut0)),
@@ -151,6 +159,7 @@ export async function readV4Pool(config: V4Config, poolId: string): Promise<V4Po
         paidIn0: sig(amount0(h.paidIn0)),
         paidIn1: sig(amount1(h.paidIn1)),
       })),
+    status: { level: level === 0 ? "ok" : level === 1 ? "watch" : "danger", why },
     health: {
       activeValueInToken1: sig(activeValue),
       turnoverPct: activeValue > 0 ? sig((inToken1(paidIn0, paidIn1) / activeValue) * 100) : 0,

@@ -17,6 +17,50 @@ export const poolPassportAbi = [
   },
   {
     "type": "function",
+    "name": "health",
+    "inputs": [
+      {
+        "name": "liquidity",
+        "type": "uint128",
+        "internalType": "uint128"
+      },
+      {
+        "name": "removedLastHour",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "removedLastDay",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "ageSeconds",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "tradesLastDay",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "level",
+        "type": "uint8",
+        "internalType": "uint8"
+      },
+      {
+        "name": "why",
+        "type": "string",
+        "internalType": "string"
+      }
+    ],
+    "stateMutability": "pure"
+  },
+  {
+    "type": "function",
     "name": "hourly",
     "inputs": [
       {
@@ -55,6 +99,16 @@ export const poolPassportAbi = [
             "name": "liquidityChanges",
             "type": "uint32",
             "internalType": "uint32"
+          },
+          {
+            "name": "liquidityAdded",
+            "type": "uint128",
+            "internalType": "uint128"
+          },
+          {
+            "name": "liquidityRemoved",
+            "type": "uint128",
+            "internalType": "uint128"
           },
           {
             "name": "paidIn0",
@@ -241,6 +295,16 @@ export const poolPassportAbi = [
             "internalType": "uint32"
           },
           {
+            "name": "liquidityAdded",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "liquidityRemoved",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
             "name": "paidIn0",
             "type": "uint256",
             "internalType": "uint256"
@@ -281,6 +345,30 @@ export const poolPassportAbi = [
             "internalType": "uint256"
           }
         ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "status",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "bytes32",
+        "internalType": "PoolId"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "level",
+        "type": "uint8",
+        "internalType": "uint8"
+      },
+      {
+        "name": "why",
+        "type": "string",
+        "internalType": "string"
       }
     ],
     "stateMutability": "view"

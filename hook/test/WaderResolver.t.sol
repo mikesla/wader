@@ -91,6 +91,13 @@ contract WaderResolverTest is Test, Deployers {
         assertEq(abi.decode(resolver.resolve(POOL, abi.encodeWithSelector(0x3b3b57de, poolNode)), (address)), address(passport));
     }
 
+    function test_trafficLightComesFromTheHook() public {
+        assertEq(textOf(POOL, poolNode, "pool.status"), "watch");
+        assertEq(textOf(POOL, poolNode, "pool.status-why"), "the pool is less than a day old");
+        resolver.setText(poolNode, "pool.status", "ok");
+        assertEq(textOf(POOL, poolNode, "pool.status"), "watch", "the owner can't paint it green");
+    }
+
     function test_liveRecordsCannotBeOverwritten() public {
         resolver.setText(poolNode, "pool.trades-24h", "9999");
         resolver.setText(poolNode, "url", "https://example.test");
