@@ -9,7 +9,7 @@ import {WaderResolver} from "../src/WaderResolver.sol";
 ///   SITE=https://wader.live/ forge script script/UpdateSite.s.sol \
 ///     --rpc-url <sepolia> --account <keystore> --sender <address> --broadcast
 contract UpdateSite is Script {
-    WaderResolver constant RESOLVER = WaderResolver(0x2EfE24464fd4ca31C080DC6284578928B061512A);
+    WaderResolver constant RESOLVER = WaderResolver(0x81BD7d8E886bdd586e6e707fF9E4eC3a6525E954);
 
     function node(bytes32 parent, string memory label) internal pure returns (bytes32) {
         return keccak256(abi.encodePacked(parent, keccak256(bytes(label))));

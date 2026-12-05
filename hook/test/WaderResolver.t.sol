@@ -85,7 +85,7 @@ contract WaderResolverTest is Test, Deployers {
         assertEq(pct, string.concat(vm.toString(bps / 100), ".", bps % 100 < 10 ? "0" : "", vm.toString(bps % 100), "%"));
         assertEq(
             textOf(POOL, poolNode, "description"),
-            string.concat("Live from the pool's own hook: 2 trades in the last 24 hours, the biggest one moved the price ", pct, ". Read at block 100.")
+            string.concat("Status: watch, the pool is less than a day old. Live from the pool's own hook: 2 trades in the last 24 hours, the biggest one moved the price ", pct, ". Read at block 100.")
         );
         // A pool name with no address of its own points at the hook.
         assertEq(abi.decode(resolver.resolve(POOL, abi.encodeWithSelector(0x3b3b57de, poolNode)), (address)), address(passport));

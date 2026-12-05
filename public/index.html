@@ -131,6 +131,15 @@
   .moves .in { color: var(--kelp); } .moves .out { color: var(--coral); } .moves .net { color: var(--foam); }
   .moves a { color: var(--mist); }
   .more { margin: 8px 0 0 34px; }
+  .light { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; padding: 4px 12px; border-radius: 999px; border: 1px solid currentColor; font: 13px var(--mono); }
+  .light::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+  .light.ok { color: var(--kelp); } .light.watch { color: var(--sand); } .light.danger { color: var(--coral); }
+  .light b { font-weight: 500; text-transform: uppercase; letter-spacing: .06em; }
+  .scheme { overflow-x: auto; }
+  .scheme svg { display: block; width: 100%; min-width: 860px; height: auto; }
+  .scheme .sc-t { font-family: var(--sans); fill: var(--foam); }
+  .scheme .sc-serif { font-family: var(--serif); }
+  .scheme .sc-mono { font-family: var(--mono); }
   .names { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
   .col-head { font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mist); margin: 0 0 16px; }
   .namelist > div { padding: 14px 0; border-top: 1px solid var(--line); }
@@ -176,7 +185,7 @@
 
   <header class="top">
     <a class="wordmark" href="/">wa<em>d</em>er</a>
-    <nav><a href="#calls">What it did</a><a href="#rules">Its rules</a><a href="#names">Its name</a><a href="#ledger">Money</a><a href="#log">Logbook</a><a href="#buy">Get a report</a></nav>
+    <nav><a href="#fit">How it fits</a><a href="#calls">What it did</a><a href="#rules">Its rules</a><a href="#names">Its name</a><a href="#ledger">Money</a><a href="#log">Logbook</a><a href="#buy">Get a report</a></nav>
     <div class="right"><span>hedera testnet</span><span id="fresh"><span class="pulse"></span>live</span></div>
   </header>
 
@@ -195,6 +204,94 @@
       <svg id="profileSvg" viewBox="0 0 1120 300" role="img" aria-label="How deep the demo pool is right now"></svg>
       <div class="tip" id="tip"></div>
       <div class="caption"><span id="profileName">Our demo pool right now</span><span>← price going down · how much it takes · price going up →</span></div>
+    </div>
+  </section>
+
+  <section class="band" id="fit">
+    <div class="band-head">
+      <div><div class="kicker">HOW IT FITS</div><h2>Each part is simple.<br>Together they make trust.</h2></div>
+      <p>None of these parts is new on its own. The hook counts what happens in a pool, the agent decides and acts, ENS shows the result to anyone by name, the same check is sold as a report, and Hedera keeps the record of all of it.</p>
+    </div>
+    <div class="scheme">
+<svg viewBox="80 190 1760 860" role="img" aria-label="How the parts of wader fit together: the hook and the Hedera pool feed the agent; the agent gives ENS names, sells reports and moves liquidity; everything is written to Hedera." xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="sc-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#5fd4c4"/>
+    </marker>
+    <marker id="sc-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#7fd39a"/>
+    </marker>
+    <marker id="sc-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#d9b77a"/>
+    </marker>
+  </defs>
+
+  <!-- left: sources -->
+  <g>
+    <rect x="96" y="300" width="470" height="200" rx="10" fill="#0b2230" stroke="#1c4152" stroke-width="2"/>
+    <text x="128" y="346" class="sc-mono" font-size="18" letter-spacing="2" fill="#8eaab1">UNISWAP V4 · SEPOLIA</text>
+    <text x="128" y="392" class="sc-t" font-size="32" font-weight="600">The hook</text>
+    <text x="128" y="434" class="sc-t" font-size="22" fill="#8eaab1">counts every trade and every</text>
+    <text x="128" y="464" class="sc-t" font-size="22" fill="#8eaab1">liquidity pull, inside the pool</text>
+
+    <rect x="96" y="590" width="470" height="200" rx="10" fill="#0b2230" stroke="#1c4152" stroke-width="2"/>
+    <text x="128" y="636" class="sc-mono" font-size="18" letter-spacing="2" fill="#8eaab1">SAUCERSWAP · HEDERA</text>
+    <text x="128" y="682" class="sc-t" font-size="32" font-weight="600">The pool and its tokens</text>
+    <text x="128" y="724" class="sc-t" font-size="22" fill="#8eaab1">trades, liquidity events, and what</text>
+    <text x="128" y="754" class="sc-t" font-size="22" fill="#8eaab1">each token's owner is allowed to do</text>
+  </g>
+
+  <!-- center: the agent -->
+  <g>
+    <rect x="720" y="360" width="480" height="360" rx="14" fill="#0e2c3a" stroke="#5fd4c4" stroke-width="3"/>
+    <text x="760" y="414" class="sc-mono" font-size="18" letter-spacing="2" fill="#5fd4c4">THE AGENT</text>
+    <text x="760" y="476" class="sc-t sc-serif" font-size="56">wader</text>
+    <text x="760" y="536" class="sc-t" font-size="24">Claude suggests a move.</text>
+    <text x="760" y="572" class="sc-t" font-size="24">Rules in code decide.</text>
+    <text x="760" y="608" class="sc-t" font-size="24">Big moves wait for the team.</text>
+    <text x="760" y="660" class="sc-mono" font-size="17" fill="#8eaab1">checks for scams</text>
+    <text x="760" y="688" class="sc-mono" font-size="17" fill="#8eaab1">gives names, takes them back</text>
+  </g>
+
+  <!-- right: outputs -->
+  <g>
+    <rect x="1354" y="270" width="470" height="180" rx="10" fill="#0b2230" stroke="#1c4152" stroke-width="2"/>
+    <text x="1386" y="316" class="sc-mono" font-size="18" letter-spacing="2" fill="#8eaab1">ENS · WADER.ETH</text>
+    <text x="1386" y="360" class="sc-t" font-size="30" font-weight="600">Names you can check</text>
+    <text x="1386" y="400" class="sc-t" font-size="22" fill="#8eaab1">anyone, or any agent, sees the</text>
+    <text x="1386" y="430" class="sc-t" font-size="22" fill="#8eaab1">pool's light by its name</text>
+    <circle cx="1724" cy="310" r="8" fill="#7fd39a"/><circle cx="1748" cy="310" r="8" fill="#d9b77a"/><circle cx="1772" cy="310" r="8" fill="#ff8f7a"/>
+
+    <rect x="1354" y="490" width="470" height="180" rx="10" fill="#0b2230" stroke="#1c4152" stroke-width="2"/>
+    <text x="1386" y="536" class="sc-mono" font-size="18" letter-spacing="2" fill="#8eaab1">X402 · PAID REPORTS</text>
+    <text x="1386" y="580" class="sc-t" font-size="30" font-weight="600">The same check, for sale</text>
+    <text x="1386" y="620" class="sc-t" font-size="22" fill="#8eaab1">how deep is the pool,</text>
+    <text x="1386" y="650" class="sc-t" font-size="22" fill="#8eaab1">and is it safe</text>
+
+    <rect x="1354" y="710" width="470" height="180" rx="10" fill="#0b2230" stroke="#1c4152" stroke-width="2"/>
+    <text x="1386" y="756" class="sc-mono" font-size="18" letter-spacing="2" fill="#8eaab1">SAUCERSWAP · HEDERA</text>
+    <text x="1386" y="800" class="sc-t" font-size="30" font-weight="600">Liquidity, added or taken out</text>
+    <text x="1386" y="840" class="sc-t" font-size="22" fill="#8eaab1">from the project's own funds,</text>
+    <text x="1386" y="870" class="sc-t" font-size="22" fill="#8eaab1">within the rules</text>
+  </g>
+
+  <!-- into the agent -->
+  <path d="M566 400 C 650 400, 650 490, 712 490" fill="none" stroke="#5fd4c4" stroke-width="3" marker-end="url(#sc-a)"/>
+  <path d="M566 690 C 650 690, 650 600, 712 600" fill="none" stroke="#5fd4c4" stroke-width="3" marker-end="url(#sc-a)"/>
+  <!-- hook straight to ENS: the light is read live -->
+  <path d="M330 300 C 420 200, 1200 200, 1346 340" fill="none" stroke="#d9b77a" stroke-width="3" stroke-dasharray="10 8" marker-end="url(#sc-s)"/>
+  <text x="880" y="224" class="sc-mono" font-size="18" fill="#d9b77a" text-anchor="middle">the light is read from the hook, live. Nobody can edit it.</text>
+  <!-- out of the agent -->
+  <path d="M1200 420 C 1280 420, 1280 370, 1346 370" fill="none" stroke="#5fd4c4" stroke-width="3" marker-end="url(#sc-a)"/>
+  <path d="M1200 550 L 1346 575" fill="none" stroke="#5fd4c4" stroke-width="3" marker-end="url(#sc-a)"/>
+  <path d="M1200 660 C 1280 660, 1280 800, 1346 800" fill="none" stroke="#5fd4c4" stroke-width="3" marker-end="url(#sc-a)"/>
+
+  <!-- Hedera record band -->
+  <rect x="96" y="930" width="1728" height="104" rx="10" fill="#0b2230" stroke="#7fd39a" stroke-width="2"/>
+  <text x="128" y="974" class="sc-mono" font-size="18" letter-spacing="2" fill="#7fd39a">HEDERA · PUBLIC TOPICS</text>
+  <text x="128" y="1012" class="sc-t" font-size="26">Every decision, every name check and every payment is written down where anyone can read it.</text>
+  <path d="M960 720 L 960 922" fill="none" stroke="#7fd39a" stroke-width="3" marker-end="url(#sc-g)"/>
+</svg>
     </div>
   </section>
 
@@ -522,15 +619,20 @@
       const pl = $("poolLine"); pl.replaceChildren("demo pool ");
       const pa = el("a", "mono", short(f.pool.address)); pa.href = `${SCAN}/contract/${f.pool.contractId}`; pa.target = "_blank"; pa.rel = "noopener"; pl.append(pa);
       pl.append(` on SaucerSwap · ${f.window.swaps} trades in the last day`);
-      if (f.liquidityStatus) {
-        const ls = f.liquidityStatus, color = { ok: "var(--kelp)", watch: "var(--sand)", danger: "var(--coral)" }[ls.level];
-        const light = el("span", null, ` · liquidity ${ls.level}: ${ls.why}`); light.style.color = color; pl.append(light);
-      }
+      if (f.liquidityStatus) { pl.append(el("br")); pl.append(lightOf(f.liquidityStatus.level, f.liquidityStatus.why, "liquidity")); }
       $("callsIntro").textContent = `It wakes up when someone trades in the pool (it checks every ${g.pollMin} minutes, for free) and picks one thing: add liquidity, take some out, or leave it alone. Here's what it chose and why, read straight from its log on Hedera (topic ${g.decisionsTopic}).`;
       calls = g.decisions.filter(d => d.kind !== "name-check"); approvalsTopic = g.approvalsTopic; renderCalls();
       renderChecks(g.decisions.filter(d => d.kind === "name-check"));
       renderTokenCheck(f.tokenCheck);
     } catch { drawProfile(null); }
+  }
+
+  // A traffic light pill: green ok, yellow watch, red danger, with the reason.
+  function lightOf(level, why, what = "status") {
+    const p = el("span", "light " + level);
+    p.append(`${what}: `, el("b", null, level), ` · ${why}`);
+    p.title = { ok: "nothing unusual", watch: "worth a look", danger: "liquidity is being pulled out, or none is left" }[level] ?? "";
+    return p;
   }
 
   // ---------------- names
@@ -577,8 +679,10 @@
       for (const n of names) {
         const row = el("div");
         const head = el("div"); head.append(el("span", "ens", n.name), el("span", "role", n.role)); row.append(head);
+        const st = n.records["pool.status"];
+        if (st) row.append(lightOf(st, n.records["pool.status-why"] ?? "", "status from the hook"));
         for (const [k, v] of Object.entries(n.records)) {
-          if (v == null || v === "") continue;
+          if (v == null || v === "" || k === "pool.status" || k === "pool.status-why") continue;
           const rec = el("div", "rec"); rec.append(el("span", "k", k), v); row.append(rec);
         }
         box.append(row);

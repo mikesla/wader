@@ -158,10 +158,17 @@ contract WaderResolver {
         if (k == keccak256("pool.liquidity-changes-24h")) return (true, _u(s.liquidityChanges));
         if (k == keccak256("pool.tick")) return (true, _i(s.tick));
         if (k == keccak256("pool.read-at-block")) return (true, _u(s.blockNumber));
+        // The description leads with the traffic light, so any ENS app that shows a description
+        // (they all do) shows whether the pool is ok, worth a look, or being drained.
+        (uint8 level, string memory why) = passport.status(pool);
         return (
             true,
             string.concat(
-                "Live from the pool's own hook: ",
+                "Status: ",
+                level == 0 ? "ok" : level == 1 ? "watch" : "danger",
+                ", ",
+                why,
+                ". Live from the pool's own hook: ",
                 _u(s.swaps),
                 " trades in the last 24 hours, the biggest one moved the price ",
                 _pct(s.maxMoveBps),

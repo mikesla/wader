@@ -16,6 +16,7 @@
     "example:assistant": "node --env-file-if-exists=.env examples/liquidity-assistant.ts",
     "buy": "node --env-file-if-exists=.env scripts/buy.ts",
     "ledger": "node --env-file-if-exists=.env scripts/ledger.ts",
+    "check-claims": "node scripts/check-claims.ts",
     "create-topic": "node --env-file-if-exists=.env scripts/create-topic.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/**/*.test.ts\""
